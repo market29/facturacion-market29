@@ -42,7 +42,13 @@ export default function Index({ documentos, filtros, tipos }: Props) {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                    <Input placeholder="Buscar número o contacto…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && buscar({})} className="max-w-xs" />
+                    <Input
+                        placeholder="Buscar número o contacto…"
+                        value={f.q}
+                        onChange={(e) => setF({ ...f, q: e.target.value })}
+                        onKeyDown={(e) => e.key === 'Enter' && buscar({})}
+                        className="max-w-xs"
+                    />
                     <select className={`${inputClass} w-auto`} value={f.tipo} onChange={(e) => buscar({ tipo: e.target.value })}>
                         <option value="">Todos los tipos</option>
                         {Object.entries(tipos).map(([k, v]) => (
@@ -89,7 +95,9 @@ export default function Index({ documentos, filtros, tipos }: Props) {
                                 <Td>{fecha(d.fecha)}</Td>
                                 <Td className="text-right font-mono">
                                     {cop(d.total)}
-                                    {d.moneda !== 'COP' && d.total_moneda != null && <span className="text-muted-foreground block text-xs">{money(d.total_moneda, d.moneda)}</span>}
+                                    {d.moneda !== 'COP' && d.total_moneda != null && (
+                                        <span className="text-muted-foreground block text-xs">{money(d.total_moneda, d.moneda)}</span>
+                                    )}
                                 </Td>
                                 <Td>
                                     <EstadoBadge estado={d.estado} />
@@ -104,9 +112,19 @@ export default function Index({ documentos, filtros, tipos }: Props) {
                     <div className="flex flex-wrap gap-1">
                         {documentos.links.map((l, i) =>
                             l.url ? (
-                                <Link key={i} href={l.url} preserveState className={`border px-3 py-1 font-mono text-xs ${l.active ? 'bg-primary text-primary-foreground' : ''}`} dangerouslySetInnerHTML={{ __html: l.label }} />
+                                <Link
+                                    key={i}
+                                    href={l.url}
+                                    preserveState
+                                    className={`border px-3 py-1 font-mono text-xs ${l.active ? 'bg-primary text-primary-foreground' : ''}`}
+                                    dangerouslySetInnerHTML={{ __html: l.label }}
+                                />
                             ) : (
-                                <span key={i} className="text-muted-foreground px-3 py-1 font-mono text-xs" dangerouslySetInnerHTML={{ __html: l.label }} />
+                                <span
+                                    key={i}
+                                    className="text-muted-foreground px-3 py-1 font-mono text-xs"
+                                    dangerouslySetInnerHTML={{ __html: l.label }}
+                                />
                             ),
                         )}
                     </div>

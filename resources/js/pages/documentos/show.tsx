@@ -13,7 +13,9 @@ interface Props {
 
 export default function Show({ documento: d, catalogo }: Props) {
     const accion = (ruta: string) => router.post(route(ruta, d.id), {}, { preserveScroll: true });
-    const eliminar = () => confirm(`¿Eliminar ${d.numero_completo}? Si es el último número emitido se libera el consecutivo.`) && router.delete(route('documentos.destroy', d.id));
+    const eliminar = () =>
+        confirm(`¿Eliminar ${d.numero_completo}? Si es el último número emitido se libera el consecutivo.`) &&
+        router.delete(route('documentos.destroy', d.id));
     const puedeEnviar = (d.estado === 'firmado' || d.estado === 'rechazado') && d.origen !== 'xubio';
     const puedeNota = d.estado === 'aceptado' && (d.tipo === '01' || d.tipo === '05');
     const soporte = ['05', '95'].includes(d.tipo);
@@ -21,7 +23,12 @@ export default function Show({ documento: d, catalogo }: Props) {
     const importado = d.origen === 'xubio';
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Documentos', href: '/documentos' }, { title: d.numero_completo, href: '#' }]}>
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Documentos', href: '/documentos' },
+                { title: d.numero_completo, href: '#' },
+            ]}
+        >
             <Head title={d.numero_completo} />
             <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
                 <header className="grid gap-6 md:grid-cols-12">
@@ -45,7 +52,10 @@ export default function Show({ documento: d, catalogo }: Props) {
                         </p>
                         {d.moneda !== 'COP' && d.total_moneda != null && (
                             <p className="mt-1 font-mono text-sm">
-                                {money(d.total_moneda, d.moneda)} <span className="text-muted-foreground text-xs">· tasa {Number(d.trm).toLocaleString('es-CO')} COP/{d.moneda}</span>
+                                {money(d.total_moneda, d.moneda)}{' '}
+                                <span className="text-muted-foreground text-xs">
+                                    · tasa {Number(d.trm).toLocaleString('es-CO')} COP/{d.moneda}
+                                </span>
                             </p>
                         )}
                     </div>
@@ -59,7 +69,12 @@ export default function Show({ documento: d, catalogo }: Props) {
                             Enviar por correo
                         </Button>
                     )}
-                    <a href={route('documentos.pdf', d.id)} target="_blank" rel="noreferrer" className="px-2 text-sm underline-offset-4 hover:underline">
+                    <a
+                        href={route('documentos.pdf', d.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2 text-sm underline-offset-4 hover:underline"
+                    >
                         PDF
                     </a>
                     <a href={route('documentos.xml', d.id)} className="px-2 text-sm underline-offset-4 hover:underline">
@@ -67,22 +82,35 @@ export default function Show({ documento: d, catalogo }: Props) {
                     </a>
                     {puedeNota && d.tipo === '01' && (
                         <>
-                            <Link href={route('documentos.create', { tipo: '91', referencia: d.id })} className="px-2 text-sm underline-offset-4 hover:underline">
+                            <Link
+                                href={route('documentos.create', { tipo: '91', referencia: d.id })}
+                                className="px-2 text-sm underline-offset-4 hover:underline"
+                            >
                                 Nota crédito
                             </Link>
-                            <Link href={route('documentos.create', { tipo: '92', referencia: d.id })} className="px-2 text-sm underline-offset-4 hover:underline">
+                            <Link
+                                href={route('documentos.create', { tipo: '92', referencia: d.id })}
+                                className="px-2 text-sm underline-offset-4 hover:underline"
+                            >
                                 Nota débito
                             </Link>
                         </>
                     )}
                     {puedeNota && d.tipo === '05' && (
-                        <Link href={route('documentos.create', { tipo: '95', referencia: d.id })} className="px-2 text-sm underline-offset-4 hover:underline">
+                        <Link
+                            href={route('documentos.create', { tipo: '95', referencia: d.id })}
+                            className="px-2 text-sm underline-offset-4 hover:underline"
+                        >
                             Nota de ajuste
                         </Link>
                     )}
                     <span className="grow" />
                     {d.estado !== 'aceptado' && !importado && (
-                        <button onClick={() => accion('documentos.refirmar')} className="text-muted-foreground px-2 text-sm underline-offset-4 hover:underline" title="Regenera el XML con los datos actuales sin cambiar el número">
+                        <button
+                            onClick={() => accion('documentos.refirmar')}
+                            className="text-muted-foreground px-2 text-sm underline-offset-4 hover:underline"
+                            title="Regenera el XML con los datos actuales sin cambiar el número"
+                        >
                             Regenerar XML
                         </button>
                     )}
@@ -166,7 +194,9 @@ export default function Show({ documento: d, catalogo }: Props) {
                                     <Td className="text-muted-foreground">{catalogo.unidades[l.unidad] ?? l.unidad}</Td>
                                     <Td className="text-right font-mono">
                                         {cop(l.precio)}
-                                        {l.precio_moneda != null && <span className="text-muted-foreground block text-xs">{money(l.precio_moneda, d.moneda)}</span>}
+                                        {l.precio_moneda != null && (
+                                            <span className="text-muted-foreground block text-xs">{money(l.precio_moneda, d.moneda)}</span>
+                                        )}
                                     </Td>
                                     <Td className="text-right font-mono">{l.iva === null ? 'Excl.' : `${Number(l.iva)}%`}</Td>
                                     <Td className="text-right font-mono">{cop(l.subtotal)}</Td>

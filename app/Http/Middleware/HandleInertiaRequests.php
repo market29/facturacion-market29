@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Dian\Dian;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -45,7 +46,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
-            'ambiente' => \App\Dian\Dian::ambiente(),
+            'ambiente' => Dian::ambiente(),
             'flash' => [
                 'ok' => fn () => $request->session()->get('ok'),
                 'error' => fn () => $request->session()->get('error'),

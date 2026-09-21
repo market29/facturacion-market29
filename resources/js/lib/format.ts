@@ -1,7 +1,12 @@
 import type { Linea } from '@/types/facturacion';
 
 export const money = (n: number | string | null | undefined, moneda = 'COP') =>
-    new Intl.NumberFormat('es-CO', { style: 'currency', currency: moneda, minimumFractionDigits: moneda === 'COP' ? 0 : 2, maximumFractionDigits: moneda === 'COP' ? 0 : 2 }).format(Number(n ?? 0));
+    new Intl.NumberFormat('es-CO', {
+        style: 'currency',
+        currency: moneda,
+        minimumFractionDigits: moneda === 'COP' ? 0 : 2,
+        maximumFractionDigits: moneda === 'COP' ? 0 : 2,
+    }).format(Number(n ?? 0));
 
 export const cop = (n: number | string | null | undefined) => money(n, 'COP');
 

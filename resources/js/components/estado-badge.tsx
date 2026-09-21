@@ -21,7 +21,9 @@ export function EstadoBadge({ estado }: { estado: Estado }) {
 export function AmbienteBadge({ ambiente }: { ambiente: string }) {
     const prod = ambiente === 'produccion';
     return (
-        <span className={`inline-flex items-center border px-2 py-0.5 font-mono text-[10px] tracking-[0.16em] uppercase ${prod ? 'border-lime/60 text-lime-dark dark:text-lime' : 'border-amber-500/50 text-amber-600 dark:text-amber-400'}`}>
+        <span
+            className={`inline-flex items-center border px-2 py-0.5 font-mono text-[10px] tracking-[0.16em] uppercase ${prod ? 'border-lime/60 text-lime-dark dark:text-lime' : 'border-amber-500/50 text-amber-600 dark:text-amber-400'}`}
+        >
             {prod ? 'Producción' : 'Habilitación · pruebas'}
         </span>
     );

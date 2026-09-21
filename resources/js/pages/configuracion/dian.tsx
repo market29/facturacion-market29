@@ -31,9 +31,16 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
         setLog([]);
         for (const tipo of ORDEN) {
             for (let i = 0; i < (cant[tipo] ?? 0); i++) {
-                const r = await postJson<{ documento?: string; estado?: string; mensaje?: string; errores?: string[] }>(route('dian.prueba'), { tipo });
+                const r = await postJson<{ documento?: string; estado?: string; mensaje?: string; errores?: string[] }>(route('dian.prueba'), {
+                    tipo,
+                });
                 const fallo = r.error || r.message;
-                setLog((l) => [...l, fallo ? `✖ ${tipos[tipo]}: ${r.error ?? r.message}` : `✔ ${tipos[tipo]} ${r.documento} → ${r.estado} ${r.mensaje ?? ''} ${(r.errores ?? []).join(' | ')}`]);
+                setLog((l) => [
+                    ...l,
+                    fallo
+                        ? `✖ ${tipos[tipo]}: ${r.error ?? r.message}`
+                        : `✔ ${tipos[tipo]} ${r.documento} → ${r.estado} ${r.mensaje ?? ''} ${(r.errores ?? []).join(' | ')}`,
+                ]);
                 if (fallo) break;
             }
         }
@@ -42,7 +49,12 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Configuración', href: '/configuracion/empresa' }, { title: 'DIAN', href: '/configuracion/dian' }]}>
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Configuración', href: '/configuracion/empresa' },
+                { title: 'DIAN', href: '/configuracion/dian' },
+            ]}
+        >
             <Head title="DIAN" />
             <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
                 <header className="flex flex-wrap items-end justify-between gap-4">
@@ -59,7 +71,11 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
                         <ol className="mt-3 divide-y border-y">
                             {checklist.map((c) => (
                                 <li key={c.clave} className="flex gap-3 py-2.5 text-sm">
-                                    <span className={`shrink-0 font-mono whitespace-nowrap ${c.ok ? 'text-lime-dark dark:text-lime' : 'text-muted-foreground'}`}>{c.ok ? '[✓]' : '[ ]'}</span>
+                                    <span
+                                        className={`shrink-0 font-mono whitespace-nowrap ${c.ok ? 'text-lime-dark dark:text-lime' : 'text-muted-foreground'}`}
+                                    >
+                                        {c.ok ? '[✓]' : '[ ]'}
+                                    </span>
                                     <span className="min-w-0">
                                         <span className={c.ok ? '' : 'font-medium'}>{c.clave}</span>
                                         <span className="text-muted-foreground block text-xs break-words">{c.detalle}</span>
@@ -70,14 +86,17 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
                         <p className="text-muted-foreground mt-4 text-xs leading-relaxed">
                             Endpoint <span className="font-mono">{wsdl}</span>
                             <br />
-                            Secretos en <span className="font-mono">.env</span>; certificado en <span className="font-mono">insumos/certificado.p12</span>. Producción: <span className="font-mono">DIAN_ENV=produccion</span> y resoluciones de producción.
+                            Secretos en <span className="font-mono">.env</span>; certificado en{' '}
+                            <span className="font-mono">insumos/certificado.p12</span>. Producción:{' '}
+                            <span className="font-mono">DIAN_ENV=produccion</span> y resoluciones de producción.
                         </p>
                     </section>
 
                     <section className="md:col-span-7 md:border-l md:pl-8">
                         <p className="eyebrow">Set de pruebas de habilitación</p>
                         <p className="text-muted-foreground mt-3 max-w-prose text-sm">
-                            Genera documentos ficticios, los firma y los envía con <span className="font-mono">SendTestSetAsync</span>. Ajusta las cantidades a lo que exige el portal. Las notas necesitan una factura previa aceptada o en proceso.
+                            Genera documentos ficticios, los firma y los envía con <span className="font-mono">SendTestSetAsync</span>. Ajusta las
+                            cantidades a lo que exige el portal. Las notas necesitan una factura previa aceptada o en proceso.
                         </p>
                         <div className="mt-5 grid grid-cols-5 gap-2">
                             {ORDEN.map((t) => (
@@ -85,7 +104,13 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
                                     <span className="eyebrow truncate" title={tipos[t]}>
                                         {tipos[t]}
                                     </span>
-                                    <Input type="number" min={0} value={cant[t]} onChange={(e) => setCant({ ...cant, [t]: Number(e.target.value) })} className="font-mono" />
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        value={cant[t]}
+                                        onChange={(e) => setCant({ ...cant, [t]: Number(e.target.value) })}
+                                        className="font-mono"
+                                    />
                                 </label>
                             ))}
                         </div>
@@ -93,11 +118,19 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
                             <Button onClick={correr} disabled={corriendo || !listo || ambiente !== 'habilitacion'}>
                                 {corriendo ? 'Enviando…' : 'Ejecutar set de pruebas'}
                             </Button>
-                            <button onClick={() => router.post(route('dian.estados'), {}, { preserveScroll: true })} disabled={pendientes === 0} className="text-sm underline-offset-4 hover:underline disabled:opacity-40">
+                            <button
+                                onClick={() => router.post(route('dian.estados'), {}, { preserveScroll: true })}
+                                disabled={pendientes === 0}
+                                className="text-sm underline-offset-4 hover:underline disabled:opacity-40"
+                            >
                                 Consultar {pendientes} pendiente(s)
                             </button>
                         </div>
-                        {log.length > 0 && <pre className="mt-4 max-h-64 overflow-auto border-y py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{log.join('\n')}</pre>}
+                        {log.length > 0 && (
+                            <pre className="mt-4 max-h-64 overflow-auto border-y py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+                                {log.join('\n')}
+                            </pre>
+                        )}
                     </section>
                 </div>
 
@@ -154,7 +187,10 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
                                         <Td>
                                             <EstadoBadge estado={d.estado} />
                                         </Td>
-                                        <Td className="text-muted-foreground max-w-md truncate font-mono text-xs" title={[d.dian_mensaje, ...(d.dian_errores ?? [])].join(' | ')}>
+                                        <Td
+                                            className="text-muted-foreground max-w-md truncate font-mono text-xs"
+                                            title={[d.dian_mensaje, ...(d.dian_errores ?? [])].join(' | ')}
+                                        >
                                             {d.dian_mensaje} {(d.dian_errores ?? []).join(' | ')}
                                         </Td>
                                     </tr>

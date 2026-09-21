@@ -29,7 +29,18 @@ interface Props {
     rangos: Rango[] | null;
 }
 
-const vacio = { tipo: '01', ambiente: 'produccion', numero: '', prefijo: '', desde: '1', hasta: '999999', fecha_desde: '', fecha_hasta: '', clave_tecnica: '', consecutivo: '1' };
+const vacio = {
+    tipo: '01',
+    ambiente: 'produccion',
+    numero: '',
+    prefijo: '',
+    desde: '1',
+    hasta: '999999',
+    fecha_desde: '',
+    fecha_hasta: '',
+    clave_tecnica: '',
+    consecutivo: '1',
+};
 
 export default function Resoluciones({ resoluciones, tipos, ambiente, rangos }: Props) {
     const [abierto, setAbierto] = useState(false);
@@ -38,24 +49,39 @@ export default function Resoluciones({ resoluciones, tipos, ambiente, rangos }: 
 
     const abrir = (r?: Resolucion, base?: Partial<typeof vacio>) => {
         form.clearErrors();
-        form.setData(r ? (Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null ? '' : String(v)])) as Record<string, string>) : { ...vacio, ambiente, ...base });
+        form.setData(
+            r
+                ? (Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null ? '' : String(v)])) as Record<string, string>)
+                : { ...vacio, ambiente, ...base },
+        );
         setEditando(r ?? null);
         setAbierto(true);
     };
     const guardar: FormEventHandler = (e) => {
         e.preventDefault();
         const o = { preserveScroll: true, onSuccess: () => setAbierto(false) };
-        editando ? form.put(route('resoluciones.update', editando.id), o) : form.post(route('resoluciones.store'), o);
+        if (editando) {
+            form.put(route('resoluciones.update', editando.id), o);
+        } else {
+            form.post(route('resoluciones.store'), o);
+        }
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Configuración', href: '/configuracion/empresa' }, { title: 'Resoluciones', href: '/configuracion/resoluciones' }]}>
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Configuración', href: '/configuracion/empresa' },
+                { title: 'Resoluciones', href: '/configuracion/resoluciones' },
+            ]}
+        >
             <Head title="Resoluciones y numeración" />
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h1 className="font-display text-3xl font-semibold tracking-tight">Resoluciones y numeración</h1>
-                        <p className="text-muted-foreground text-sm">Un prefijo + consecutivo por tipo de documento y ambiente. Las notas no necesitan resolución DIAN, solo prefijo.</p>
+                        <p className="text-muted-foreground text-sm">
+                            Un prefijo + consecutivo por tipo de documento y ambiente. Las notas no necesitan resolución DIAN, solo prefijo.
+                        </p>
                     </div>
                     <div className="flex gap-2">
                         <Button variant="outline" onClick={() => router.post(route('resoluciones.dian'), {}, { preserveScroll: true })}>
@@ -94,7 +120,23 @@ export default function Resoluciones({ resoluciones, tipos, ambiente, rangos }: 
                                         </Td>
                                         <Td className="font-mono text-xs">{r.clave_tecnica ? r.clave_tecnica.slice(0, 12) + '…' : '—'}</Td>
                                         <Td>
-                                            <Button size="sm" variant="secondary" onClick={() => abrir(undefined, { tipo: '01', numero: r.numero, prefijo: r.prefijo, desde: r.desde, hasta: r.hasta, fecha_desde: r.fecha_desde?.slice(0, 10), fecha_hasta: r.fecha_hasta?.slice(0, 10), clave_tecnica: r.clave_tecnica, consecutivo: r.desde })}>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                onClick={() =>
+                                                    abrir(undefined, {
+                                                        tipo: '01',
+                                                        numero: r.numero,
+                                                        prefijo: r.prefijo,
+                                                        desde: r.desde,
+                                                        hasta: r.hasta,
+                                                        fecha_desde: r.fecha_desde?.slice(0, 10),
+                                                        fecha_hasta: r.fecha_hasta?.slice(0, 10),
+                                                        clave_tecnica: r.clave_tecnica,
+                                                        consecutivo: r.desde,
+                                                    })
+                                                }
+                                            >
                                                 Usar
                                             </Button>
                                         </Td>
@@ -139,7 +181,14 @@ export default function Resoluciones({ resoluciones, tipos, ambiente, rangos }: 
                                     <Button variant="ghost" size="icon" onClick={() => abrir(r)}>
                                         <Pencil className="size-4" />
                                     </Button>
-                                    <Button variant="ghost" size="icon" className="text-primary" onClick={() => confirm('¿Eliminar?') && router.delete(route('resoluciones.destroy', r.id), { preserveScroll: true })}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="text-primary"
+                                        onClick={() =>
+                                            confirm('¿Eliminar?') && router.delete(route('resoluciones.destroy', r.id), { preserveScroll: true })
+                                        }
+                                    >
                                         <Trash2 className="size-4" />
                                     </Button>
                                 </Td>
@@ -171,7 +220,12 @@ export default function Resoluciones({ resoluciones, tipos, ambiente, rangos }: 
                             </select>
                         </Campo>
                         <Campo label="Prefijo" error={form.errors.prefijo}>
-                            <Input value={form.data.prefijo} onChange={(e) => form.setData('prefijo', e.target.value.toUpperCase())} maxLength={4} required />
+                            <Input
+                                value={form.data.prefijo}
+                                onChange={(e) => form.setData('prefijo', e.target.value.toUpperCase())}
+                                maxLength={4}
+                                required
+                            />
                         </Campo>
                         <Campo label="Nº resolución DIAN (facturas y doc. soporte)" error={form.errors.numero}>
                             <Input value={form.data.numero} onChange={(e) => form.setData('numero', e.target.value)} />
@@ -189,10 +243,19 @@ export default function Resoluciones({ resoluciones, tipos, ambiente, rangos }: 
                             <Input type="date" value={form.data.fecha_hasta} onChange={(e) => form.setData('fecha_hasta', e.target.value)} />
                         </Campo>
                         <Campo label="Clave técnica (solo facturas; la da la DIAN)" error={form.errors.clave_tecnica}>
-                            <Input value={form.data.clave_tecnica} onChange={(e) => form.setData('clave_tecnica', e.target.value)} className="font-mono" />
+                            <Input
+                                value={form.data.clave_tecnica}
+                                onChange={(e) => form.setData('clave_tecnica', e.target.value)}
+                                className="font-mono"
+                            />
                         </Campo>
                         <Campo label="Próximo consecutivo" error={form.errors.consecutivo}>
-                            <Input type="number" value={form.data.consecutivo} onChange={(e) => form.setData('consecutivo', e.target.value)} required />
+                            <Input
+                                type="number"
+                                value={form.data.consecutivo}
+                                onChange={(e) => form.setData('consecutivo', e.target.value)}
+                                required
+                            />
                         </Campo>
                         <div className="flex justify-end gap-2 md:col-span-2">
                             <Button type="button" variant="outline" onClick={() => setAbierto(false)}>

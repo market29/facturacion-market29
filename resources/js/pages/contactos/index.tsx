@@ -15,7 +15,20 @@ interface Props {
     catalogo: { identificacion: Catalogo; regimen: Catalogo; responsabilidades: Catalogo; municipios: { c: string; n: string }[]; paises: Catalogo };
 }
 
-const vacio = { tipo_documento: '13', numero: '', nombre: '', tipo_persona: '2', regimen: '49', responsabilidades: 'R-99-PN', direccion: '', pais: 'CO', municipio: '68001', ciudad: '', telefono: '', email: '' };
+const vacio = {
+    tipo_documento: '13',
+    numero: '',
+    nombre: '',
+    tipo_persona: '2',
+    regimen: '49',
+    responsabilidades: 'R-99-PN',
+    direccion: '',
+    pais: 'CO',
+    municipio: '68001',
+    ciudad: '',
+    telefono: '',
+    email: '',
+};
 
 export default function Index({ contactos, catalogo }: Props) {
     const [abierto, setAbierto] = useState(false);
@@ -33,7 +46,11 @@ export default function Index({ contactos, catalogo }: Props) {
     const guardar: FormEventHandler = (e) => {
         e.preventDefault();
         const o = { preserveScroll: true, onSuccess: () => setAbierto(false) };
-        editando ? form.put(route('contactos.update', editando.id), o) : form.post(route('contactos.store'), o);
+        if (editando) {
+            form.put(route('contactos.update', editando.id), o);
+        } else {
+            form.post(route('contactos.store'), o);
+        }
     };
     const lista = contactos.filter((c) => !q || `${c.nombre} ${c.numero} ${c.email ?? ''}`.toLowerCase().includes(q.toLowerCase()));
 
@@ -72,14 +89,26 @@ export default function Index({ contactos, catalogo }: Props) {
                                     {c.dv ? `-${c.dv}` : ''}
                                 </Td>
                                 <Td className="text-muted-foreground">{catalogo.regimen[c.regimen]}</Td>
-                                <Td className="text-muted-foreground">{c.pais === 'CO' ? (catalogo.municipios.find((m) => m.c === c.municipio)?.n ?? '') : `${c.ciudad ?? ''} · ${catalogo.paises[c.pais] ?? c.pais}`}</Td>
+                                <Td className="text-muted-foreground">
+                                    {c.pais === 'CO'
+                                        ? (catalogo.municipios.find((m) => m.c === c.municipio)?.n ?? '')
+                                        : `${c.ciudad ?? ''} · ${catalogo.paises[c.pais] ?? c.pais}`}
+                                </Td>
                                 <Td className="text-muted-foreground">{c.email}</Td>
                                 <Td>{c.documents_count}</Td>
                                 <Td className="text-right whitespace-nowrap">
                                     <Button variant="ghost" size="icon" onClick={() => abrir(c)}>
                                         <Pencil className="size-4" />
                                     </Button>
-                                    <Button variant="ghost" size="icon" className="text-primary" onClick={() => confirm(`¿Eliminar a ${c.nombre}?`) && router.delete(route('contactos.destroy', c.id), { preserveScroll: true })}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="text-primary"
+                                        onClick={() =>
+                                            confirm(`¿Eliminar a ${c.nombre}?`) &&
+                                            router.delete(route('contactos.destroy', c.id), { preserveScroll: true })
+                                        }
+                                    >
                                         <Trash2 className="size-4" />
                                     </Button>
                                 </Td>
@@ -96,7 +125,11 @@ export default function Index({ contactos, catalogo }: Props) {
                     </DialogHeader>
                     <form onSubmit={guardar} className="grid gap-3 md:grid-cols-2">
                         <Campo label="Tipo de identificación" error={errs.tipo_documento}>
-                            <select className={inputClass} value={form.data.tipo_documento} onChange={(e) => form.setData('tipo_documento', e.target.value)}>
+                            <select
+                                className={inputClass}
+                                value={form.data.tipo_documento}
+                                onChange={(e) => form.setData('tipo_documento', e.target.value)}
+                            >
                                 {Object.entries(catalogo.identificacion).map(([k, v]) => (
                                     <option key={k} value={k}>
                                         {v}
@@ -111,7 +144,11 @@ export default function Index({ contactos, catalogo }: Props) {
                             <Input value={form.data.nombre} onChange={(e) => form.setData('nombre', e.target.value)} required />
                         </Campo>
                         <Campo label="Tipo de persona" error={errs.tipo_persona}>
-                            <select className={inputClass} value={form.data.tipo_persona} onChange={(e) => form.setData('tipo_persona', e.target.value)}>
+                            <select
+                                className={inputClass}
+                                value={form.data.tipo_persona}
+                                onChange={(e) => form.setData('tipo_persona', e.target.value)}
+                            >
                                 <option value="2">Natural</option>
                                 <option value="1">Jurídica</option>
                             </select>
@@ -126,7 +163,11 @@ export default function Index({ contactos, catalogo }: Props) {
                             </select>
                         </Campo>
                         <Campo label="Responsabilidad fiscal (RUT casilla 53)" error={errs.responsabilidades}>
-                            <select className={inputClass} value={form.data.responsabilidades} onChange={(e) => form.setData('responsabilidades', e.target.value)}>
+                            <select
+                                className={inputClass}
+                                value={form.data.responsabilidades}
+                                onChange={(e) => form.setData('responsabilidades', e.target.value)}
+                            >
                                 {Object.entries(catalogo.responsabilidades).map(([k, v]) => (
                                     <option key={k} value={k}>
                                         {k} · {v}
@@ -145,7 +186,11 @@ export default function Index({ contactos, catalogo }: Props) {
                         </Campo>
                         {form.data.pais === 'CO' ? (
                             <Campo label="Municipio" error={errs.municipio}>
-                                <select className={inputClass} value={form.data.municipio ?? ''} onChange={(e) => form.setData('municipio', e.target.value)}>
+                                <select
+                                    className={inputClass}
+                                    value={form.data.municipio ?? ''}
+                                    onChange={(e) => form.setData('municipio', e.target.value)}
+                                >
                                     {catalogo.municipios.map((m) => (
                                         <option key={m.c} value={m.c}>
                                             {m.n}

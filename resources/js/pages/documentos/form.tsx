@@ -35,7 +35,9 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
         nota: '',
         referencia_id: referencia?.id ?? null,
         concepto: esNota ? Object.keys(catalogo.conceptos)[0] : null,
-        lineas: referencia ? referencia.lineas.map((l) => ({ ...l, codigo: l.codigo ?? '', precio: l.precio_moneda ?? l.precio })) : [lineaVacia(esSoporte ? null : iva_defecto)],
+        lineas: referencia
+            ? referencia.lineas.map((l) => ({ ...l, codigo: l.codigo ?? '', precio: l.precio_moneda ?? l.precio }))
+            : [lineaVacia(esSoporte ? null : iva_defecto)],
     });
     const errs = errors as Record<string, string>;
     const t = totales(data.lineas);
@@ -67,7 +69,14 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
     const agregarProducto = (id: string) => {
         const p = productos.find((x) => x.id === Number(id));
         if (!p) return;
-        const nueva: Linea = { descripcion: p.nombre, codigo: p.codigo ?? '', unidad: p.unidad, cantidad: 1, precio: p.precio, iva: esSoporte ? null : p.iva };
+        const nueva: Linea = {
+            descripcion: p.nombre,
+            codigo: p.codigo ?? '',
+            unidad: p.unidad,
+            cantidad: 1,
+            precio: p.precio,
+            iva: esSoporte ? null : p.iva,
+        };
         const vacias = data.lineas.filter((l) => l.descripcion || Number(l.precio) > 0);
         setData('lineas', [...vacias, nueva]);
     };
@@ -78,7 +87,12 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
 
     const titulo = `Nueva ${catalogo.tipos[tipo].toLowerCase()}`;
     return (
-        <AppLayout breadcrumbs={[{ title: 'Documentos', href: '/documentos' }, { title: titulo, href: '#' }]}>
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Documentos', href: '/documentos' },
+                { title: titulo, href: '#' },
+            ]}
+        >
             <Head title={titulo} />
             <form onSubmit={submit} className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -103,7 +117,12 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                 <div className="grid gap-4 md:grid-cols-3">
                     <Campo label={esSoporte ? 'Vendedor (no obligado a facturar)' : 'Cliente'} error={errs.contact_id} className="md:col-span-2">
                         <div className="flex gap-2">
-                            <select className={inputClass} value={data.contact_id} onChange={(e) => setData('contact_id', e.target.value)} disabled={!!referencia}>
+                            <select
+                                className={inputClass}
+                                value={data.contact_id}
+                                onChange={(e) => setData('contact_id', e.target.value)}
+                                disabled={!!referencia}
+                            >
                                 {contactos.map((c) => (
                                     <option key={c.id} value={c.id}>
                                         {c.nombre} · {c.numero}
@@ -143,7 +162,12 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                         </select>
                     </Campo>
                     <Campo label="Moneda" error={errs.moneda}>
-                        <select className={inputClass} value={data.moneda} onChange={(e) => setData('moneda', e.target.value)} disabled={!!referencia}>
+                        <select
+                            className={inputClass}
+                            value={data.moneda}
+                            onChange={(e) => setData('moneda', e.target.value)}
+                            disabled={!!referencia}
+                        >
                             {Object.entries(catalogo.monedas).map(([k, v]) => (
                                 <option key={k} value={k}>
                                     {k} · {v}
@@ -154,14 +178,36 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                     {extranjera && (
                         <Campo label={`Tasa de cambio (COP por 1 ${data.moneda})`} error={errs.trm}>
                             <div className="flex gap-2">
-                                <Input type="number" step="0.0001" min="0" value={data.trm} onChange={(e) => setData('trm', e.target.value)} disabled={!!referencia} className="font-mono" placeholder="Ej. 3950" />
+                                <Input
+                                    type="number"
+                                    step="0.0001"
+                                    min="0"
+                                    value={data.trm}
+                                    onChange={(e) => setData('trm', e.target.value)}
+                                    disabled={!!referencia}
+                                    className="font-mono"
+                                    placeholder="Ej. 3950"
+                                />
                                 {data.moneda === 'USD' && !referencia && (
-                                    <Button type="button" variant="outline" onClick={() => cargarTrm(true)} title={trmInfo ? `TRM oficial ${trmInfo.valor} vigente desde ${trmInfo.vigencia}` : 'Consultar TRM oficial (Superfinanciera)'}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => cargarTrm(true)}
+                                        title={
+                                            trmInfo
+                                                ? `TRM oficial ${trmInfo.valor} vigente desde ${trmInfo.vigencia}`
+                                                : 'Consultar TRM oficial (Superfinanciera)'
+                                        }
+                                    >
                                         TRM
                                     </Button>
                                 )}
                             </div>
-                            {trmInfo && data.moneda === 'USD' && <span className="text-muted-foreground font-mono text-xs">oficial {trmInfo.valor.toLocaleString('es-CO')} · vigente {trmInfo.vigencia}</span>}
+                            {trmInfo && data.moneda === 'USD' && (
+                                <span className="text-muted-foreground font-mono text-xs">
+                                    oficial {trmInfo.valor.toLocaleString('es-CO')} · vigente {trmInfo.vigencia}
+                                </span>
+                            )}
                         </Campo>
                     )}
                     {!esNota && (
@@ -185,7 +231,11 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                                 </option>
                             ))}
                         </select>
-                        <Button type="button" variant="outline" onClick={() => setData('lineas', [...data.lineas, lineaVacia(esSoporte ? null : iva_defecto)])}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setData('lineas', [...data.lineas, lineaVacia(esSoporte ? null : iva_defecto)])}
+                        >
                             <Plus /> Línea
                         </Button>
                     </div>
@@ -209,14 +259,24 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                         {data.lineas.map((l, i) => (
                             <tr key={i}>
                                 <Td>
-                                    <Input value={l.descripcion} onChange={(e) => setLinea(i, 'descripcion', e.target.value)} placeholder="Servicio o producto" />
+                                    <Input
+                                        value={l.descripcion}
+                                        onChange={(e) => setLinea(i, 'descripcion', e.target.value)}
+                                        placeholder="Servicio o producto"
+                                    />
                                     {errs[`lineas.${i}.descripcion`] && <p className="text-primary text-xs">{errs[`lineas.${i}.descripcion`]}</p>}
                                 </Td>
                                 <Td>
                                     <Input value={l.codigo ?? ''} onChange={(e) => setLinea(i, 'codigo', e.target.value)} />
                                 </Td>
                                 <Td>
-                                    <Input type="number" step="0.01" min="0.01" value={l.cantidad} onChange={(e) => setLinea(i, 'cantidad', e.target.value)} />
+                                    <Input
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        value={l.cantidad}
+                                        onChange={(e) => setLinea(i, 'cantidad', e.target.value)}
+                                    />
                                 </Td>
                                 <Td>
                                     <select className={inputClass} value={l.unidad} onChange={(e) => setLinea(i, 'unidad', e.target.value)}>
@@ -228,20 +288,43 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                                     </select>
                                 </Td>
                                 <Td>
-                                    <Input type="number" step="0.01" min="0" value={l.precio} onChange={(e) => setLinea(i, 'precio', e.target.value)} />
+                                    <Input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={l.precio}
+                                        onChange={(e) => setLinea(i, 'precio', e.target.value)}
+                                    />
                                     {errs[`lineas.${i}.precio`] && <p className="text-primary text-xs">{errs[`lineas.${i}.precio`]}</p>}
                                 </Td>
                                 <Td>
-                                    <select className={inputClass} value={l.iva === null || l.iva === '' ? '' : String(l.iva)} onChange={(e) => setLinea(i, 'iva', e.target.value === '' ? null : e.target.value)}>
+                                    <select
+                                        className={inputClass}
+                                        value={l.iva === null || l.iva === '' ? '' : String(l.iva)}
+                                        onChange={(e) => setLinea(i, 'iva', e.target.value === '' ? null : e.target.value)}
+                                    >
                                         <option value="">Excl.</option>
                                         <option value="0">0%</option>
                                         <option value="5">5%</option>
                                         <option value="19">19%</option>
                                     </select>
                                 </Td>
-                                <Td className="text-right font-mono whitespace-nowrap">{money(Number(l.cantidad) * Number(l.precio), data.moneda)}</Td>
+                                <Td className="text-right font-mono whitespace-nowrap">
+                                    {money(Number(l.cantidad) * Number(l.precio), data.moneda)}
+                                </Td>
                                 <Td>
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => setData('lineas', data.lineas.filter((_, j) => j !== i))} disabled={data.lineas.length === 1}>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() =>
+                                            setData(
+                                                'lineas',
+                                                data.lineas.filter((_, j) => j !== i),
+                                            )
+                                        }
+                                        disabled={data.lineas.length === 1}
+                                    >
                                         <Trash2 className="size-4" />
                                     </Button>
                                 </Td>
@@ -252,7 +335,8 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
 
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div className="text-muted-foreground max-w-md text-xs">
-                        Al guardar se asigna el consecutivo, se genera el XML UBL 2.1 y se firma. El envío a la DIAN se hace desde la vista del documento.
+                        Al guardar se asigna el consecutivo, se genera el XML UBL 2.1 y se firma. El envío a la DIAN se hace desde la vista del
+                        documento.
                     </div>
                     <div className="w-full max-w-xs space-y-1 text-sm">
                         <div className="flex justify-between">

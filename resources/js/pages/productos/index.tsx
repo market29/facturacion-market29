@@ -19,14 +19,22 @@ export default function Index({ productos, unidades }: { productos: Producto[]; 
 
     const abrir = (p?: Producto) => {
         form.clearErrors();
-        form.setData(p ? { codigo: p.codigo ?? '', nombre: p.nombre, precio: String(p.precio), iva: p.iva === null ? '' : String(p.iva), unidad: p.unidad } : vacio);
+        form.setData(
+            p
+                ? { codigo: p.codigo ?? '', nombre: p.nombre, precio: String(p.precio), iva: p.iva === null ? '' : String(p.iva), unidad: p.unidad }
+                : vacio,
+        );
         setEditando(p ?? null);
         setAbierto(true);
     };
     const guardar: FormEventHandler = (e) => {
         e.preventDefault();
         const o = { preserveScroll: true, onSuccess: () => setAbierto(false) };
-        editando ? form.put(route('productos.update', editando.id), o) : form.post(route('productos.store'), o);
+        if (editando) {
+            form.put(route('productos.update', editando.id), o);
+        } else {
+            form.post(route('productos.store'), o);
+        }
     };
 
     return (
@@ -63,7 +71,15 @@ export default function Index({ productos, unidades }: { productos: Producto[]; 
                                     <Button variant="ghost" size="icon" onClick={() => abrir(p)}>
                                         <Pencil className="size-4" />
                                     </Button>
-                                    <Button variant="ghost" size="icon" className="text-primary" onClick={() => confirm(`¿Eliminar ${p.nombre}?`) && router.delete(route('productos.destroy', p.id), { preserveScroll: true })}>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="text-primary"
+                                        onClick={() =>
+                                            confirm(`¿Eliminar ${p.nombre}?`) &&
+                                            router.delete(route('productos.destroy', p.id), { preserveScroll: true })
+                                        }
+                                    >
                                         <Trash2 className="size-4" />
                                     </Button>
                                 </Td>
@@ -95,7 +111,14 @@ export default function Index({ productos, unidades }: { productos: Producto[]; 
                             </select>
                         </Campo>
                         <Campo label="Precio (COP)" error={form.errors.precio}>
-                            <Input type="number" step="0.01" min="0" value={form.data.precio} onChange={(e) => form.setData('precio', e.target.value)} required />
+                            <Input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={form.data.precio}
+                                onChange={(e) => form.setData('precio', e.target.value)}
+                                required
+                            />
                         </Campo>
                         <Campo label="IVA" error={form.errors.iva}>
                             <select className={inputClass} value={form.data.iva} onChange={(e) => form.setData('iva', e.target.value)}>

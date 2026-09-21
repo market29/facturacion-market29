@@ -45,19 +45,30 @@ export default function EmpresaPage({ empresa, catalogo }: Props) {
         matricula: empresa.matricula ?? '',
     });
     const errs = errors as Record<string, string>;
-    const toggle = (k: string) => setData('responsabilidades', data.responsabilidades.includes(k) ? data.responsabilidades.filter((x) => x !== k) : [...data.responsabilidades, k]);
+    const toggle = (k: string) =>
+        setData(
+            'responsabilidades',
+            data.responsabilidades.includes(k) ? data.responsabilidades.filter((x) => x !== k) : [...data.responsabilidades, k],
+        );
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         put(route('empresa.update'), { preserveScroll: true });
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Configuración', href: '/configuracion/empresa' }, { title: 'Empresa', href: '/configuracion/empresa' }]}>
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Configuración', href: '/configuracion/empresa' },
+                { title: 'Empresa', href: '/configuracion/empresa' },
+            ]}
+        >
             <Head title="Empresa" />
             <form onSubmit={submit} className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 md:px-6">
                 <div>
                     <h1 className="font-display text-3xl font-semibold tracking-tight">Empresa emisora</h1>
-                    <p className="text-muted-foreground text-sm">Todo sale del RUT. Estos datos van en cada XML; si cambian, regenera los documentos no aceptados.</p>
+                    <p className="text-muted-foreground text-sm">
+                        Todo sale del RUT. Estos datos van en cada XML; si cambian, regenera los documentos no aceptados.
+                    </p>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                     <Campo label="NIT (sin dígito de verificación)" error={errs.nit}>

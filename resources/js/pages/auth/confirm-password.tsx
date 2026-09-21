@@ -23,10 +23,7 @@ export default function ConfirmPassword() {
     };
 
     return (
-        <AuthLayout
-            title="Confirma tu contraseña"
-            description="Confirma tu contraseña para continuar."
-        >
+        <AuthLayout title="Confirma tu contraseña" description="Confirma tu contraseña para continuar.">
             <Head title="Confirmar contraseña" />
 
             <form onSubmit={submit}>

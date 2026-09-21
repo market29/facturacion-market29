@@ -54,7 +54,10 @@ export default function Password() {
 
             <SettingsLayout>
                 <div className="space-y-6">
-                    <HeadingSmall title="Cambiar contraseña" description="Usa una contraseña larga: el túnel de Cloudflare expone el login a internet" />
+                    <HeadingSmall
+                        title="Cambiar contraseña"
+                        description="Usa una contraseña larga: el túnel de Cloudflare expone el login a internet"
+                    />
 
                     <form onSubmit={updatePassword} className="space-y-6">
                         <div className="grid gap-2">

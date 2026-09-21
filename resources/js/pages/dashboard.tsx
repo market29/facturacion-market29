@@ -58,7 +58,11 @@ export default function Dashboard({ kpis, recientes, checklist }: Props) {
                                 <ol className="mt-3 divide-y border-y">
                                     {checklist.map((c) => (
                                         <li key={c.clave} className="flex gap-3 py-2.5 text-sm">
-                                            <span className={`shrink-0 font-mono whitespace-nowrap ${c.ok ? 'text-lime-dark dark:text-lime' : 'text-muted-foreground'}`}>{c.ok ? '[✓]' : '[ ]'}</span>
+                                            <span
+                                                className={`shrink-0 font-mono whitespace-nowrap ${c.ok ? 'text-lime-dark dark:text-lime' : 'text-muted-foreground'}`}
+                                            >
+                                                {c.ok ? '[✓]' : '[ ]'}
+                                            </span>
                                             <span className="min-w-0">
                                                 <span className={c.ok ? 'text-muted-foreground' : 'font-medium'}>{c.clave}</span>
                                                 <span className="text-muted-foreground block truncate text-xs" title={c.detalle}>
@@ -93,7 +97,9 @@ export default function Dashboard({ kpis, recientes, checklist }: Props) {
                             <div className="border-y py-14 text-center">
                                 <p className="font-display text-lg">Todavía no hay documentos</p>
                                 <p className="text-muted-foreground mt-1 text-sm">
-                                    {faltan.length > 0 ? `Siguiente paso: ${faltan[0].clave.toLowerCase()} · ${faltan[0].detalle}` : 'Crea la primera factura.'}
+                                    {faltan.length > 0
+                                        ? `Siguiente paso: ${faltan[0].clave.toLowerCase()} · ${faltan[0].detalle}`
+                                        : 'Crea la primera factura.'}
                                 </p>
                             </div>
                         ) : (
@@ -120,9 +126,11 @@ export default function Dashboard({ kpis, recientes, checklist }: Props) {
                                             <Td>{d.contact?.nombre}</Td>
                                             <Td className="font-mono text-xs">{fecha(d.fecha)}</Td>
                                             <Td className="text-right font-mono">
-                                    {cop(d.total)}
-                                    {d.moneda !== 'COP' && d.total_moneda != null && <span className="text-muted-foreground block text-xs">{money(d.total_moneda, d.moneda)}</span>}
-                                </Td>
+                                                {cop(d.total)}
+                                                {d.moneda !== 'COP' && d.total_moneda != null && (
+                                                    <span className="text-muted-foreground block text-xs">{money(d.total_moneda, d.moneda)}</span>
+                                                )}
+                                            </Td>
                                             <Td>
                                                 <EstadoBadge estado={d.estado} />
                                             </Td>
