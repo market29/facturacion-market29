@@ -2,7 +2,11 @@
 
 Facturación electrónica propia ante la DIAN (Colombia): factura de venta, notas crédito/débito, documento soporte y nota de ajuste. Laravel 12 + Inertia + React 19, SQLite, `lopezsoft/ubl21dian` para firma XAdES y web services.
 
-## Arrancar
+## Producción
+
+https://factura.market29.dev en `deryan@2.25.209.150:/var/www/factura.market29.dev` (nginx + php8.3-fpm, SQLite). Actualizar: `bin/deploy` (rsync + composer + optimize). Secretos DIAN/SMTP en el `.env` del servidor; certificado en `insumos/` del servidor.
+
+## Arrancar en local
 
 ```bash
 bin/dev        # http://localhost:8000  (usuario: ADMIN_EMAIL / ADMIN_PASSWORD del .env)

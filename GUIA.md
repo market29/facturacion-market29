@@ -8,8 +8,7 @@ Léela en orden. Cada paso dice **qué haces tú**, **qué obtienes** y **dónde
 
 ## Paso 0 · Arrancar el sistema (5 min)
 
-1. Abre Terminal en la carpeta del proyecto y ejecuta `bin/dev`.
-2. Entra a http://localhost:8000 con `deryanjmonsalve@gmail.com` / `market29`.
+1. Entra a https://factura.market29.dev (o en local: `bin/dev` → http://localhost:8000) con `deryanjmonsalve@gmail.com` y la contraseña que te entregué al desplegar.
 3. Menú de usuario (abajo a la izquierda) → **Configuración de cuenta → Contraseña**: pon una contraseña larga. Cuando uses el túnel, ese login es lo único entre internet y tus facturas.
 
 ✅ Obtienes: el sistema corriendo en tu Mac.
@@ -139,12 +138,23 @@ MAIL_FROM_ADDRESS=tu-correo@gmail.com
 
 ---
 
-## Paso 8 · Acceso desde fuera (cuando lo necesites)
+## Paso 8 · El sistema vive en tu servidor: https://factura.market29.dev
 
-1. Con `bin/dev` corriendo, en otra pestaña de Terminal: `bin/tunnel`. Te da una URL `https://algo.trycloudflare.com` que cambia cada vez.
-2. Ciérralo (Ctrl+C) cuando no lo uses. La app pide login y está marcada como no indexable (`robots.txt` + `noindex`), pero menos exposición es mejor.
+Ya no dependes del Mac ni del túnel. La app corre en tu servidor (2.25.209.150, el mismo del Club Unión) bajo nginx + PHP 8.3, con el histórico de Xubio cargado.
 
----
+**DNS (una sola vez):** en el panel DNS de `market29.dev` crea un registro:
+
+| Tipo | Nombre | Valor | Proxy |
+|---|---|---|---|
+| A | `factura` | `2.25.209.150` | Desactivado (nube gris) si usas Cloudflare |
+
+En cuanto el DNS apunte, el servidor solo emite el certificado HTTPS (Let's Encrypt) y activa la redirección; no tienes que hacer nada más. Si prefieres proxy de Cloudflare (nube naranja), hazlo después de que exista el certificado y pon SSL en modo *Full (strict)*.
+
+**Certificado y secretos en el servidor:** el `.p12` va a `/var/www/factura.market29.dev/insumos/certificado.p12` y los `DIAN_*`, `DIAN_CERT_PASSWORD` y `MAIL_*` a `/var/www/factura.market29.dev/.env` (por SSH: `ssh deryan@2.25.209.150`). Tras editar el `.env`: `cd /var/www/factura.market29.dev && php artisan optimize`.
+
+**Actualizar la app** (cuando cambiemos código): desde el Mac, `bin/deploy`. Con `bin/deploy --datos` también sube la base de datos local (solo la primera vez; después la base que manda es la del servidor).
+
+**Respaldo del servidor:** `database/database.sqlite` y `storage/app/dian/` dentro de `/var/www/factura.market29.dev/`.
 
 ## Paso 9 · Respaldo (importante: son tus soportes contables)
 
@@ -175,7 +185,7 @@ La DIAN exige que el XML vaya en pesos (Res. 000042/2020, art. 73), así que el 
 
 ## Paso 11c · Desde el celular
 
-Con `bin/tunnel` corriendo, abre la URL en el celular, inicia sesión y "Agregar a pantalla de inicio" (Safari: compartir → Añadir a inicio; Chrome: menú → Instalar app). Queda con ícono propio y a pantalla completa. Recuerda que la URL del túnel cambia cada vez que lo arrancas.
+Abre https://factura.market29.dev, inicia sesión y "Agregar a pantalla de inicio" (Safari: compartir → Añadir a inicio; Chrome: menú → Instalar app). Queda con ícono propio y a pantalla completa.
 
 ## Paso 12 · Cancelar Xubio
 
