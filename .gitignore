@@ -30,9 +30,6 @@ yarn-error.log
 /public/build
 /.claude/settings.local.json
 
-# Caché de fuentes de dompdf (se regenera sola)
-/storage/fonts
-
 # Skills de terceros instaladas con npx skills (no son del proyecto)
 /.agents
 /.claude/skills
