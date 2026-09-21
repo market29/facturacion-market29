@@ -1,0 +1,28 @@
+#!/bin/zsh
+# Despliega a factura.market29.dev: sube el código + build, instala dependencias y optimiza.
+# Uso: bin/deploy            (código)      bin/deploy --datos   (además sube la base de datos y los XML locales)
+set -e
+cd "$(dirname "$0")/.." || exit 1
+export PATH=/opt/homebrew/bin:$PATH
+HOST=deryan@2.25.209.150
+DIR=/var/www/factura.market29.dev
+SSH=(ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none -p 22)
+
+[ -f public/build/manifest.json ] || npx vite build
+rsync -az --delete -e "${SSH[*]}" \
+  --exclude .git --exclude node_modules --exclude vendor --exclude .env --exclude insumos \
+  --exclude 'database/*.sqlite*' --exclude 'storage/app/*' --exclude 'storage/logs/*' --exclude 'storage/framework/*' --exclude 'storage/fonts/*' \
+  --exclude .agents --exclude .claude --exclude tests --exclude .DS_Store \
+  ./ "$HOST:$DIR/"
+
+if [[ "$1" == "--datos" ]]; then
+  rsync -az -e "${SSH[*]}" database/database.sqlite "$HOST:$DIR/database/database.sqlite"
+  rsync -az -e "${SSH[*]}" storage/app/dian/ "$HOST:$DIR/storage/app/dian/"
+fi
+
+"${SSH[@]}" "$HOST" "cd $DIR && composer install --no-dev --optimize-autoloader --no-interaction --quiet \
+  && php artisan migrate --force --no-interaction \
+  && php artisan optimize \
+  && sudo chgrp -R www-data storage bootstrap/cache database && sudo chmod -R g+rwX storage bootstrap/cache database \
+  && sudo find storage bootstrap/cache database -type d -exec chmod g+s {} + \
+  && echo 'deploy OK'"

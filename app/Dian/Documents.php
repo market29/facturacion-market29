@@ -1,0 +1,238 @@
+<?php
+
+namespace App\Dian;
+
+use App\Mail\DocumentoMail;
+use App\Models\Company;
+use App\Models\Contact;
+use App\Models\Document;
+use App\Models\Resolution;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use RuntimeException;
+use ZipArchive;
+
+/** Ciclo de vida de un documento: numerar → XML → firmar → enviar → PDF/correo. */
+class Documents
+{
+    public static function crear(array $d): Document
+    {
+        $amb = Dian::ambiente();
+        $res = Resolution::where('tipo', $d['tipo'])->where('ambiente', $amb)->first()
+            ?? throw new RuntimeException('No hay prefijo/resolución para '.Catalog::TIPOS[$d['tipo']]." en $amb. Configúrala en Resoluciones.");
+        if ($res->consecutivo > $res->hasta) {
+            throw new RuntimeException("La resolución {$res->prefijo} agotó su rango ({$res->hasta}).");
+        }
+        if ($res->fecha_hasta && $res->fecha_hasta->isPast()) {
+            throw new RuntimeException("La resolución {$res->prefijo} venció el {$res->fecha_hasta->toDateString()}.");
+        }
+
+        $ref = ! empty($d['referencia_id']) ? Document::findOrFail($d['referencia_id']) : null;
+        $moneda = strtoupper($ref?->moneda ?? $d['moneda'] ?? 'COP');
+        $trm = $moneda === 'COP' ? 1.0 : (float) ($ref?->trm ?? $d['trm'] ?? 0);
+        if ($moneda !== 'COP' && $trm <= 0) {
+            throw new RuntimeException("Indica la tasa de cambio (pesos por 1 $moneda).");
+        }
+        $t = Document::totales($d['lineas'], $trm);
+
+        $doc = DB::transaction(function () use ($d, $res, $t, $ref, $amb, $moneda, $trm) {
+            $res->refresh();
+            $doc = Document::create([
+                'tipo' => $d['tipo'], 'ambiente' => $amb, 'resolution_id' => $res->id,
+                'prefijo' => $res->prefijo, 'numero' => $res->consecutivo, 'numero_completo' => $res->prefijo.$res->consecutivo,
+                'fecha' => now()->toDateString(), 'hora' => now()->format('H:i:sP'),
+                'vencimiento' => $d['vencimiento'] ?? null,
+                'contact_id' => $ref?->contact_id ?? $d['contact_id'],
+                'forma_pago' => $d['forma_pago'] ?? '1', 'medio_pago' => $d['medio_pago'] ?? '10',
+                'moneda' => $moneda, 'trm' => $moneda === 'COP' ? null : $trm, 'total_moneda' => $t['total_moneda'],
+                'referencia_id' => $ref?->id, 'concepto' => $d['concepto'] ?? null, 'nota' => $d['nota'] ?? null,
+                'lineas' => $t['lineas'], 'subtotal' => $t['subtotal'], 'base' => $t['base'], 'iva' => $t['iva'], 'total' => $t['total'],
+            ]);
+            $res->increment('consecutivo');
+            self::firmar($doc); // si la firma falla, no queda número consumido ni documento a medias
+
+            return $doc;
+        });
+
+        return $doc;
+    }
+
+    /** Datos normalizados (montos ya formateados a 2 decimales) para las plantillas. */
+    public static function datos(Document $doc): array
+    {
+        $n = fn ($v) => number_format((float) $v, 2, '.', '');
+        $empresa = Catalog::party(Company::get(), $doc->prefijo);
+        $tercero = Catalog::party($doc->contact);
+        $soporte = $doc->esSoporte();
+        $lineas = array_map(fn ($l) => [
+            'descripcion' => $l['descripcion'], 'codigo' => $l['codigo'] ?: null, 'unidad' => $l['unidad'] ?: '94',
+            'cantidad' => $n($l['cantidad']), 'precio' => $n($l['precio']), 'iva' => $l['iva'] === null ? null : $n($l['iva']),
+            'subtotal' => $n($l['subtotal']), 'iva_valor' => $n($l['iva_valor']),
+            'precio_moneda' => isset($l['precio_moneda']) ? $n($l['precio_moneda']) : null, 'subtotal_moneda' => isset($l['subtotal_moneda']) ? $n($l['subtotal_moneda']) : null,
+        ], $doc->lineas);
+        $extranjera = $doc->moneda !== 'COP' && $doc->trm;
+        $notaXml = trim(($doc->nota ?? '').($extranjera ? " | Valores pactados en {$doc->moneda}: total {$doc->moneda} ".$n($doc->total_moneda).' a tasa de cambio '.number_format($doc->trm, 2, '.', '')." COP por 1 {$doc->moneda} ({$doc->fecha->toDateString()}). Factura expresada en pesos colombianos." : ''), ' |');
+        $tarifas = [];
+        foreach (Document::totales($doc->lineas)['tarifas'] as $rate => $v) {
+            $tarifas[$rate] = ['base' => $n($v['base']), 'iva' => $n($v['iva'])];
+        }
+
+        return [
+            'd' => $doc,
+            'res' => $doc->resolution,
+            'ref' => $doc->referencia,
+            'empresa' => $empresa,
+            'emisor' => $soporte ? $tercero : $empresa,
+            'receptor' => $soporte ? $empresa : $tercero,
+            'cfg' => ['software_id' => config('dian.software_id'), 'profile' => Dian::profile()],
+            'lineas' => $lineas,
+            'tot' => ['subtotal' => $n($doc->subtotal), 'base' => $n($doc->base), 'iva' => $n($doc->iva), 'total' => $n($doc->total), 'tarifas' => $tarifas, 'gravado' => count($tarifas) > 0],
+            'concepto' => $doc->concepto ? (Catalog::CONCEPTOS[$doc->tipo][$doc->concepto] ?? '') : '',
+            'notaXml' => $notaXml ?: null,
+            'moneda' => ['codigo' => $doc->moneda, 'trm' => $doc->trm, 'extranjera' => (bool) $extranjera, 'total' => $extranjera ? $n($doc->total_moneda) : null,
+                'subtotal' => $extranjera ? $n(array_sum(array_column($doc->lineas, 'subtotal_moneda'))) : null, 'iva' => $extranjera ? $n($doc->iva / $doc->trm) : null],
+        ];
+    }
+
+    public static function xml(Document $doc): string
+    {
+        return trim(view($doc->esNota() ? 'xml.nota' : 'xml.documento', self::datos($doc))->render());
+    }
+
+    /** Genera el XML, lo firma y guarda CUFE/QR. Repetible (re-firmar tras corregir datos). */
+    public static function firmar(Document $doc): void
+    {
+        [$xml, $uuid, $qr] = Dian::firmar(self::xml($doc), $doc->tipo, $doc->resolution->clave_tecnica);
+        file_put_contents($doc->xmlPath(), $xml);
+        $doc->update(['cufe' => $uuid, 'qr' => $qr, 'estado' => 'firmado', 'track_id' => null, 'dian_estado' => null, 'dian_mensaje' => null, 'dian_errores' => null, 'tiene_respuesta' => false]);
+    }
+
+    /** Empaqueta en ZIP y envía: set de pruebas (habilitación) o SendBillSync (producción). */
+    public static function enviar(Document $doc): array
+    {
+        if ($doc->estado === 'aceptado') {
+            throw new RuntimeException('Este documento ya fue aceptado por la DIAN.');
+        }
+        $zip = new ZipArchive;
+        $zip->open($doc->zipPath(), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString($doc->archivo('xml'), file_get_contents($doc->xmlPath()));
+        $zip->close();
+        $b64 = base64_encode(file_get_contents($doc->zipPath()));
+        $nombre = $doc->archivo('zip', 'z');
+
+        $r = $doc->ambiente === 'produccion' ? Dian::enviarSync($nombre, $b64) : Dian::enviarSet($nombre, $b64);
+        self::aplicar($doc, $r);
+
+        return $r;
+    }
+
+    /** Consulta el estado de un envío asíncrono por track_id. */
+    public static function actualizar(Document $doc): array
+    {
+        if (! $doc->track_id) {
+            throw new RuntimeException('El documento no tiene track_id (aún no se ha enviado).');
+        }
+        $r = Dian::estadoZip($doc->track_id);
+        self::aplicar($doc, $r);
+
+        return $r;
+    }
+
+    private static function aplicar(Document $doc, array $r): void
+    {
+        $datos = ['dian_mensaje' => $r['mensaje'] ?: null, 'dian_errores' => $r['errores'] ?: null, 'dian_estado' => $r['codigo'] ?: null];
+        if ($r['track_id']) {
+            $datos['track_id'] = $r['track_id'];
+        }
+        if ($r['respuesta']) {
+            file_put_contents($doc->respuestaPath(), base64_decode($r['respuesta']));
+            $datos['tiene_respuesta'] = true;
+        }
+        $datos['estado'] = match (true) {
+            $r['valido'] => 'aceptado',
+            $r['codigo'] !== '' || ($r['errores'] && ! $r['track_id']) => 'rechazado',
+            (bool) ($r['track_id'] ?: $doc->track_id) => 'enviado',
+            default => $doc->estado,
+        };
+        $doc->update($datos);
+    }
+
+    public static function qrSvg(Document $doc): string
+    {
+        $svg = (new Writer(new ImageRenderer(new RendererStyle(220, 0), new SvgImageBackEnd)))->writeString($doc->qr ?: $doc->numero_completo);
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
+    }
+
+    public static function pdf(Document $doc): string
+    {
+        return Pdf::loadView('pdf.documento', self::datos($doc) + ['qr' => self::qrSvg($doc)])->setPaper('letter')->setOption(['isFontSubsettingEnabled' => true, 'defaultFont' => 'DejaVu Sans'])->output();
+    }
+
+    /** ZIP para el adquiriente: AttachedDocument (XML firmado + ApplicationResponse DIAN) + PDF. */
+    public static function adjunto(Document $doc): string
+    {
+        if (! $doc->tiene_respuesta) {
+            throw new RuntimeException('Aún no hay respuesta (ApplicationResponse) de la DIAN para este documento.');
+        }
+        $dian = file_get_contents($doc->respuestaPath());
+        preg_match('/<cbc:IssueDate>([^<]+)/', $dian, $fd);
+        preg_match('/<cbc:IssueTime>([^<]+)/', $dian, $ft);
+        $ad = trim(view('xml.adjunto', self::datos($doc) + [
+            'xmlDoc' => file_get_contents($doc->xmlPath()), 'xmlDian' => $dian,
+            'validacion' => ['fecha' => $fd[1] ?? $doc->fecha->toDateString(), 'hora' => $ft[1] ?? $doc->hora],
+        ])->render());
+        try {
+            [$ad] = Dian::firmar($ad, 'AD');
+        } catch (\Throwable) {
+            // ponytail: el AttachedDocument no lo valida la DIAN; sin firma sigue siendo útil para el cliente
+        }
+        $zip = new ZipArchive;
+        $zip->open($doc->adjuntoPath(), ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString($doc->archivo('xml', 'ad'), $ad);
+        $zip->addFromString($doc->numero_completo.'.pdf', self::pdf($doc));
+        $zip->close();
+
+        return $doc->adjuntoPath();
+    }
+
+    public static function email(Document $doc): void
+    {
+        $to = $doc->contact->email ?: throw new RuntimeException('El contacto no tiene correo.');
+        Mail::to($to)->send(new DocumentoMail($doc, self::adjunto($doc)));
+        $doc->update(['email_at' => now()]);
+    }
+
+    /** Documento con datos ficticios para el set de pruebas de habilitación. */
+    public static function prueba(string $tipo): Document
+    {
+        $c = Company::get();
+        $contacto = Contact::firstOrCreate(['tipo_documento' => '13', 'numero' => '1098765432'], [
+            'nombre' => 'Cliente de Prueba', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN',
+            'direccion' => 'Calle 1 # 2-3', 'municipio' => $c->municipio, 'telefono' => '3000000000', 'email' => $c->email,
+        ]);
+        $iva = $c->regimen === '48' ? 19 : null;
+        $d = [
+            'tipo' => $tipo, 'contact_id' => $contacto->id, 'forma_pago' => '1', 'medio_pago' => '10',
+            'nota' => 'Documento de prueba – set de habilitación DIAN',
+            'lineas' => [
+                ['descripcion' => 'Desarrollo web (prueba habilitación)', 'cantidad' => 1, 'precio' => 100000, 'iva' => $iva, 'unidad' => '94'],
+                ['descripcion' => 'Soporte técnico (prueba)', 'cantidad' => 2, 'precio' => 50000, 'iva' => $iva, 'unidad' => 'HUR'],
+            ],
+        ];
+        if (in_array($tipo, ['91', '92', '95'])) {
+            $base = $tipo === '95' ? '05' : '01';
+            $ref = Document::where('tipo', $base)->where('ambiente', Dian::ambiente())->whereIn('estado', ['aceptado', 'enviado'])->latest('id')->first()
+                ?? throw new RuntimeException('Primero envía al menos un documento tipo '.Catalog::TIPOS[$base].'.');
+            $d += ['referencia_id' => $ref->id, 'concepto' => $tipo === '92' ? '3' : '2'];
+            $d['lineas'] = $ref->lineas;
+        }
+
+        return self::crear($d);
+    }
+}

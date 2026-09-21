@@ -1,0 +1,5 @@
+#!/bin/zsh
+# Expone la app por internet con un túnel efímero de Cloudflare (trycloudflare).
+# La URL cambia en cada arranque; solo el login de la app protege el acceso.
+export PATH=/opt/homebrew/bin:$PATH
+exec cloudflared tunnel --url http://127.0.0.1:8000
