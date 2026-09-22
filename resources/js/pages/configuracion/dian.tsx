@@ -21,7 +21,7 @@ interface Props {
 const ORDEN = ['01', '91', '92', '05', '95'];
 
 export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pendientes, ultimos }: Props) {
-    const [cant, setCant] = useState<Record<string, number>>({ '01': 60, '91': 20, '92': 20, '05': 2, '95': 2 });
+    const [cant, setCant] = useState<Record<string, number>>({ '01': 5, '91': 2, '92': 2, '05': 2, '95': 2 });
     const [log, setLog] = useState<string[]>([]);
     const [corriendo, setCorriendo] = useState(false);
     const listo = checklist.every((c) => c.ok);
@@ -42,6 +42,15 @@ export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pe
                         : `✔ ${tipos[tipo]} ${r.documento} → ${r.estado} ${r.mensaje ?? ''} ${(r.errores ?? []).join(' | ')}`,
                 ]);
                 if (fallo) break;
+                if (/se encuentra Aceptado/i.test([r.mensaje ?? '', ...(r.errores ?? [])].join(' '))) {
+                    setLog((l) => [
+                        ...l,
+                        '■ La DIAN informa que el set de pruebas ya está ACEPTADO: no hace falta enviar más. Confirma el estado en el portal y pasa a producción.',
+                    ]);
+                    setCorriendo(false);
+                    router.reload({ only: ['resumen', 'pendientes', 'ultimos'] });
+                    return;
+                }
             }
         }
         setCorriendo(false);

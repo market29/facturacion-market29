@@ -81,7 +81,7 @@ Importante: si eres **No responsable de IVA**, tus facturas van sin IVA (deja lo
 
 Configuración → **DIAN**. Todos los checks deben estar en verde y el ambiente debe decir **HABILITACIÓN**.
 
-1. Según la Guía de Habilitación de la DIAN, el set con software propio exige **60 facturas, 20 notas crédito y 20 notas débito** aceptadas (el sistema ya trae esas cantidades por defecto; el portal muestra el avance). Si además vas a usar documento soporte, en el portal agrega ese "documento electrónico" al modo de operación y aparece su propio set (verifica ahí cuántos pide; el sistema propone 2 + 2).
+1. La Guía de Habilitación de 2019 habla de 60/20/20, pero en la práctica (22-09-2026) la DIAN marcó el set de pruebas de este software como **Aceptado con la primera factura validada** y rechazó las siguientes con "Set de prueba … se encuentra Aceptado". Envía de a pocas; el sistema se detiene solo cuando la DIAN avisa. Si además vas a usar documento soporte, en el portal agrega ese "documento electrónico" al modo de operación y aparece su propio set.
 2. Ajusta las cantidades en la tarjeta **Set de pruebas** y pulsa **Ejecutar set de pruebas**. El sistema genera documentos ficticios (cliente "Cliente de Prueba"), los firma y los envía uno a uno; verás el log en pantalla.
 3. La DIAN procesa en segundo plano. Espera 1–2 minutos y pulsa **Consultar N pendiente(s)**. Los estados cambian a **Aceptado** o **Rechazado**.
 4. Si hay rechazos: abre el documento, lee el mensaje (suele decir qué campo falla, casi siempre datos de la empresa), corrige en Configuración → Empresa, vuelve al documento → **Regenerar XML** → **Enviar a la DIAN**. Repite hasta que los aceptados alcancen las cantidades exigidas.
@@ -199,9 +199,9 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 
 - [ ] Paso 0 — sistema corriendo, contraseña cambiada
 - [x] Paso 1 — certificado Camerfirma (vía FirmaPass) cargado en el servidor, vigente hasta 2028-09-21
-- [ ] Paso 2 — Software ID / PIN / Test Set ID en `.env` → checks verdes
-- [ ] Paso 3 — empresa con datos del RUT
-- [ ] Paso 4 — set de pruebas aceptado → portal dice **Habilitado**
+- [x] Paso 2 — Software ID / PIN / Test Set ID instalados → checklist 5/5
+- [x] Paso 3 — empresa con datos del RUT (tomados del XML validado de Xubio)
+- [x] Paso 4 — set de pruebas **aceptado por la DIAN el 22-09-2026** (SETP990000000) → confirmar en el portal que "Software propio" figura habilitado
 - [ ] Paso 5 — resolución `M29` asociada, `DIAN_ENV=produccion`, resoluciones creadas
 - [ ] Paso 6 — correo configurado y probado
 - [ ] Paso 9 — respaldo programado
