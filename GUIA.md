@@ -35,24 +35,28 @@ Dónde lo pones:
 
 ## Paso 2 · Registrar tu software propio en la DIAN (15 min)
 
-1. Entra a https://catalogo-vpfe.dian.gov.co/User/Login → **Empresa** → escribe NIT y cédula → llega un código al correo del RUT → entra.
-2. Arriba a la derecha: **Participantes → Facturador → Configurar modos de operación** (en algunas versiones del portal se llama "Registro y habilitación de software").
-3. **Agregar modo de operación → Software propio**. Tu modo actual (Xubio, "proveedor tecnológico") **no lo borres** todavía; pueden convivir.
-4. Nombre del software: `MARKET29 Facturacion`. **PIN**: inventa 5 dígitos y apúntalos (no se pueden recuperar después).
-5. Guarda. El portal muestra el **Identificador del software** (un código tipo `a1b2c3d4-…`). Cópialo.
-6. En la misma pantalla, sección **Set de pruebas**: copia el **Identificador del set de pruebas** (otro código largo).
+Fuente: *Guía de Habilitación* oficial de la DIAN (láminas 7–12). Ojo: hay **dos portales** con la misma pantalla de acceso; el registro del software y el set de pruebas se hacen en el de **habilitación**, no en el de producción.
 
-Dónde lo pones (`.env`):
+1. Entra al portal de **habilitación**: https://catalogo-vpfe-hab.dian.gov.co/User/Login
+2. Acceso. Como persona natural tienes dos formas válidas; prueba en este orden:
+   - **Empresa**: tipo de documento **NIT**, número **1098675163** (sin el dígito 6); representante legal: **Cédula de ciudadanía**, número **1098675163** (tú mismo).
+   - Si esa te rechaza, **Persona**: Cédula de ciudadanía, 1098675163.
+   El código de acceso llega al correo registrado en el RUT.
+3. Menú principal (izquierda): **Participantes → Facturador**.
+   - Si te muestra el formulario "Registrar facturador" con un botón **REGISTRAR** abajo, púlsalo (es el registro en el ambiente de habilitación; no afecta tu estado real).
+   - Verás tu ficha de "Facturador electrónico" y, abajo a la derecha, el botón **Configurar modos de operación**.
+4. En "Seleccione el modo de operación" elige **Software propio**. Nombre empresa proveedora: `DERYAN JOAN MONSALVE BARAJAS`; nombre del software: `MARKET29 Facturacion`; **PIN**: 5 dígitos que inventas tú y apuntas. Pulsa **Adicionar**. Tu modo actual de Xubio (proveedor tecnológico) puede seguir ahí; la DIAN dice que "podrán convivir varias opciones", aunque las pruebas se hacen "un software a la vez".
+5. En la tabla **"Listado de modos de operación asociados"** aparece la fila de tu software con las columnas **Id** (el *Software ID*), **Pin** y, en *Rangos de prueba / Acciones*, el **Set de pruebas** con su **Identificador del set de pruebas** (*TestSetId*). Copia los tres.
+
+Dónde los pones: en `insumos/dian.txt` (no va a git) con este formato, y me avisas; los instalo en el servidor:
 ```
-DIAN_SOFTWARE_ID=el-identificador-del-software
-DIAN_SOFTWARE_PIN=tus-5-digitos
-DIAN_TEST_SET_ID=el-identificador-del-set-de-pruebas
+DIAN_SOFTWARE_ID=
+DIAN_SOFTWARE_PIN=
+DIAN_TEST_SET_ID=
 ```
-Reinicia `bin/dev` (Ctrl+C y de nuevo `bin/dev`) para que lea el `.env`.
+O directamente en `/var/www/factura.market29.dev/.env` y luego `php artisan optimize`.
 
 ✅ Obtienes: los checks "Software ID", "PIN" y "Test Set ID" en verde en Configuración → DIAN.
-
----
 
 ## Paso 3 · Datos de tu empresa desde el RUT (10 min)
 
@@ -79,7 +83,7 @@ Importante: si eres **No responsable de IVA**, tus facturas van sin IVA (deja lo
 
 Configuración → **DIAN**. Todos los checks deben estar en verde y el ambiente debe decir **HABILITACIÓN**.
 
-1. Mira en el portal DIAN (misma pantalla del paso 2) cuántos documentos exige el set: normalmente **8 facturas, 4 notas crédito y 4 notas débito** (algunas fuentes dicen 60/20/20; manda el portal). Si además vas a usar documento soporte, en el portal agrega ese "documento electrónico" al modo de operación y aparece su propio set (normalmente 2 documentos soporte + 2 notas de ajuste).
+1. Según la Guía de Habilitación de la DIAN, el set con software propio exige **60 facturas, 20 notas crédito y 20 notas débito** aceptadas (el sistema ya trae esas cantidades por defecto; el portal muestra el avance). Si además vas a usar documento soporte, en el portal agrega ese "documento electrónico" al modo de operación y aparece su propio set (verifica ahí cuántos pide; el sistema propone 2 + 2).
 2. Ajusta las cantidades en la tarjeta **Set de pruebas** y pulsa **Ejecutar set de pruebas**. El sistema genera documentos ficticios (cliente "Cliente de Prueba"), los firma y los envía uno a uno; verás el log en pantalla.
 3. La DIAN procesa en segundo plano. Espera 1–2 minutos y pulsa **Consultar N pendiente(s)**. Los estados cambian a **Aceptado** o **Rechazado**.
 4. Si hay rechazos: abre el documento, lee el mensaje (suele decir qué campo falla, casi siempre datos de la empresa), corrige en Configuración → Empresa, vuelve al documento → **Regenerar XML** → **Enviar a la DIAN**. Repite hasta que los aceptados alcancen las cantidades exigidas.

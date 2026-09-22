@@ -21,7 +21,7 @@ interface Props {
 const ORDEN = ['01', '91', '92', '05', '95'];
 
 export default function DianPage({ checklist, ambiente, wsdl, tipos, resumen, pendientes, ultimos }: Props) {
-    const [cant, setCant] = useState<Record<string, number>>({ '01': 8, '91': 4, '92': 4, '05': 2, '95': 2 });
+    const [cant, setCant] = useState<Record<string, number>>({ '01': 60, '91': 20, '92': 20, '05': 2, '95': 2 });
     const [log, setLog] = useState<string[]>([]);
     const [corriendo, setCorriendo] = useState(false);
     const listo = checklist.every((c) => c.ok);
