@@ -42,9 +42,7 @@ Fuente: *Guía de Habilitación* oficial de la DIAN (láminas 7–12). Ojo: hay 
    - **Empresa**: tipo de documento **NIT**, número **1098675163** (sin el dígito 6); representante legal: **Cédula de ciudadanía**, número **1098675163** (tú mismo).
    - Si esa te rechaza, **Persona**: Cédula de ciudadanía, 1098675163.
    El código de acceso llega al correo registrado en el RUT.
-3. Menú principal (izquierda): **Participantes → Facturador**.
-   - Si te muestra el formulario "Registrar facturador" con un botón **REGISTRAR** abajo, púlsalo (es el registro en el ambiente de habilitación; no afecta tu estado real).
-   - Verás tu ficha de "Facturador electrónico" y, abajo a la derecha, el botón **Configurar modos de operación**.
+3. Menú de la izquierda: **Registro y habilitación → Documentos electrónicos**. (En la guía de 2019 esto se llamaba "Participantes → Facturador"; el portal actual lo renombró.) Se abre la lista de documentos electrónicos: pulsa **Factura electrónica**. Verás tu ficha de facturador y el botón **Configurar modos de operación**. Si en vez de la ficha te pide registrarte, pulsa **Registrar** primero (es el registro en el ambiente de pruebas; no afecta tu estado real).
 4. En "Seleccione el modo de operación" elige **Software propio**. Nombre empresa proveedora: `DERYAN JOAN MONSALVE BARAJAS`; nombre del software: `MARKET29 Facturacion`; **PIN**: 5 dígitos que inventas tú y apuntas. Pulsa **Adicionar**. Tu modo actual de Xubio (proveedor tecnológico) puede seguir ahí; la DIAN dice que "podrán convivir varias opciones", aunque las pruebas se hacen "un software a la vez".
 5. En la tabla **"Listado de modos de operación asociados"** aparece la fila de tu software con las columnas **Id** (el *Software ID*), **Pin** y, en *Rangos de prueba / Acciones*, el **Set de pruebas** con su **Identificador del set de pruebas** (*TestSetId*). Copia los tres.
 
