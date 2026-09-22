@@ -111,6 +111,7 @@ class Catalog
         ];
     }
 
+
     /** Municipios como lista para selects: [{c, n}]. */
     public static function lista(): array
     {

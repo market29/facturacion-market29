@@ -1,5 +1,8 @@
 <cbc:AdditionalAccountID>{{ $p['tipo_persona'] }}</cbc:AdditionalAccountID>
 <cac:Party>
+@if(($identificacion ?? false) && $p['tipo_persona'] === '2')
+<cac:PartyIdentification><cbc:ID schemeName="{{ $p['tipo_documento'] }}">{{ $p['numero'] }}</cbc:ID></cac:PartyIdentification>
+@endif
 <cac:PartyName><cbc:Name>{{ $p['nombre_comercial'] ?: $p['nombre'] }}</cbc:Name></cac:PartyName>
 @if($p['pais'] === 'CO')
 <cac:PhysicalLocation><cac:Address>

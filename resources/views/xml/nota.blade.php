@@ -47,7 +47,7 @@
 @include('xml.party', ['p' => $emisor])
 </cac:AccountingSupplierParty>
 <cac:AccountingCustomerParty>
-@include('xml.party', ['p' => $receptor])
+@include('xml.party', ['p' => $receptor, 'identificacion' => true])
 </cac:AccountingCustomerParty>
 <cac:PaymentMeans>
 <cbc:ID>{{ $d->forma_pago }}</cbc:ID>
