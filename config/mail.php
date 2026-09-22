@@ -37,6 +37,10 @@ return [
 
     'mailers' => [
 
+        'brevo' => [
+            'transport' => 'brevo',
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'url' => env('MAIL_URL'),
@@ -107,6 +111,9 @@ return [
     | used globally for all emails that are sent by your application.
     |
     */
+
+    // Buzón que recibe copia de toda factura aceptada por la DIAN (archivo propio)
+    'copia' => env('MAIL_COPIA'),
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),

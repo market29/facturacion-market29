@@ -13,6 +13,7 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 use ZipArchive;
@@ -145,6 +146,7 @@ class Documents
 
     private static function aplicar(Document $doc, array $r): void
     {
+        $eraAceptado = $doc->estado === 'aceptado';
         $datos = ['dian_mensaje' => $r['mensaje'] ?: null, 'dian_errores' => $r['errores'] ?: null, 'dian_estado' => $r['codigo'] ?: null];
         if ($r['track_id']) {
             $datos['track_id'] = $r['track_id'];
@@ -163,6 +165,15 @@ class Documents
             default => $doc->estado,
         };
         $doc->update($datos);
+
+        // Toda factura aceptada en producción llega al buzón propio; un fallo de correo nunca rompe el flujo DIAN.
+        if (! $eraAceptado && $datos['estado'] === 'aceptado' && $doc->ambiente === 'produccion' && config('mail.copia')) {
+            try {
+                self::email($doc, soloCopia: true);
+            } catch (\Throwable $e) {
+                Log::warning("Copia de {$doc->numero_completo} no enviada: ".$e->getMessage());
+            }
+        }
     }
 
     public static function qrSvg(Document $doc): string
@@ -204,10 +215,20 @@ class Documents
         return $doc->adjuntoPath();
     }
 
-    public static function email(Document $doc): void
+    /** Al cliente (con copia oculta al buzón propio y marca email_at) o, con $soloCopia, solo al buzón propio como archivo. */
+    public static function email(Document $doc, bool $soloCopia = false): void
     {
+        $copia = config('mail.copia');
+        $zip = self::adjunto($doc);
+        if ($soloCopia) {
+            Mail::to($copia ?: throw new RuntimeException('Falta MAIL_COPIA en .env'))->send(new DocumentoMail($doc, $zip, archivo: true));
+
+            return;
+        }
         $to = $doc->contact->email ?: throw new RuntimeException('El contacto no tiene correo.');
-        Mail::to($to)->send(new DocumentoMail($doc, self::adjunto($doc)));
+        $m = Mail::to($to);
+        $copia && $m->bcc($copia);
+        $m->send(new DocumentoMail($doc, $zip));
         $doc->update(['email_at' => now()]);
     }
 
