@@ -80,7 +80,7 @@
         <div class="eyebrow">{{ $d->esSoporte() ? 'Vendedor (no obligado a facturar)' : 'Cliente' }}</div>
         <div style="font-size: 12px; margin-top: 3px"><b>{{ $t['nombre'] }}</b></div>
         <div>{{ $idn[$t['tipo_documento']] ?? $t['tipo_documento'] }} <span class="mono">{{ $t['numero'] }}@if($t['dv'])-{{ $t['dv'] }}@endif</span> · {{ $regimen[$t['regimen']] ?? '' }} · {{ $t['responsabilidades'] }}</div>
-        <div class="muted">{{ $t['direccion'] !== 'Sin dirección' ? $t['direccion'].' · ' : '' }}{{ $t['ciudad'] }}{{ $t['departamento'] ? ', '.$t['departamento'] : '' }}{{ $t['pais'] !== 'CO' ? ' · '.$t['pais_nombre'] : '' }}</div>
+        <div class="muted">{{ implode(' · ', array_filter([$t['direccion'] !== 'Sin dirección' ? $t['direccion'] : null, trim($t['ciudad'].($t['departamento'] ? ', '.$t['departamento'] : '')) ?: null, $t['pais'] !== 'CO' ? $t['pais_nombre'] : null])) }}</div>
         <div class="muted">{{ $t['telefono'] }} {{ $t['email'] }}</div>
     </td>
     <td style="width: 45%; padding: 10px 0 0 12px; border-left: 1px solid #e0e2e8">
