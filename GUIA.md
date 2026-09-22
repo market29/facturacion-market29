@@ -111,23 +111,9 @@ Xubio factura con un prefijo que la DIAN ya asoció a su software; necesitas una
 
 ---
 
-## Paso 6 · Correo para enviar facturas a clientes (10 min)
+## Paso 6 · Correo a clientes (ya configurado)
 
-Con Gmail / Google Workspace:
-1. https://myaccount.google.com/apppasswords → crea una "contraseña de aplicación" (necesitas verificación en dos pasos activa).
-2. En `.env`:
-```
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_USERNAME=tu-correo@gmail.com
-MAIL_PASSWORD=la-contraseña-de-aplicacion
-MAIL_ENCRYPTION=tls
-MAIL_FROM_ADDRESS=tu-correo@gmail.com
-```
-3. Reinicia `bin/dev`. Prueba con una factura aceptada: botón **Enviar por correo**. El cliente recibe un ZIP con el XML y el PDF, con el asunto en el formato que exige la DIAN.
-
----
+Los correos salen por el relé SMTP de **Brevo** como `hola@market29.dev` (credenciales en el `.env` del servidor). Además, **cada factura aceptada por la DIAN en producción llega automáticamente a hola@market29.dev** con su ZIP (XML + PDF) como archivo propio, y cuando se la envías a un cliente con *Enviar por correo*, hola@market29.dev va en copia oculta. Probado el 22-09-2026.
 
 ## Paso 7 · Uso diario
 
@@ -203,6 +189,6 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 - [x] Paso 3 — empresa con datos del RUT (tomados del XML validado de Xubio)
 - [x] Paso 4 — set de pruebas **aceptado por la DIAN el 22-09-2026** (SETP990000000) → confirmar en el portal que "Software propio" figura habilitado
 - [ ] Paso 5 — resolución `M29` asociada, `DIAN_ENV=produccion`, resoluciones creadas
-- [ ] Paso 6 — correo configurado y probado
+- [x] Paso 6 — correo por Brevo configurado y probado (22-09-2026)
 - [ ] Paso 9 — respaldo programado
 - [x] Paso 11 — histórico de Xubio importado
