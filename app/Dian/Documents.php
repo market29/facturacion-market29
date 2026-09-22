@@ -153,8 +153,11 @@ class Documents
             file_put_contents($doc->respuestaPath(), base64_decode($r['respuesta']));
             $datos['tiene_respuesta'] = true;
         }
+        // "En proceso de validación": la DIAN aún no decide (código vacío o 0, sin errores) → sigue enviado.
+        $pendiente = ! $r['valido'] && ! $r['errores'] && (in_array($r['codigo'], ['', '0'], true) || stripos($r['mensaje'], 'en proceso') !== false);
         $datos['estado'] = match (true) {
             $r['valido'] => 'aceptado',
+            $pendiente && (bool) ($r['track_id'] ?: $doc->track_id) => 'enviado',
             $r['codigo'] !== '' || ($r['errores'] && ! $r['track_id']) => 'rechazado',
             (bool) ($r['track_id'] ?: $doc->track_id) => 'enviado',
             default => $doc->estado,
@@ -227,8 +230,11 @@ class Documents
         ];
         if (in_array($tipo, ['91', '92', '95'])) {
             $base = $tipo === '95' ? '05' : '01';
-            $ref = Document::where('tipo', $base)->where('ambiente', Dian::ambiente())->whereIn('estado', ['aceptado', 'enviado'])->latest('id')->first()
-                ?? throw new RuntimeException('Primero envía al menos un documento tipo '.Catalog::TIPOS[$base].'.');
+            // Referencia una factura aceptada que aún no tenga nota; si todas tienen, la más reciente.
+            $base_q = fn () => Document::where('tipo', $base)->where('ambiente', Dian::ambiente())->where('estado', 'aceptado');
+            $ref = $base_q()->whereDoesntHave('notas')->oldest('id')->first()
+                ?? $base_q()->latest('id')->first()
+                ?? throw new RuntimeException('Primero necesitas al menos un documento tipo '.Catalog::TIPOS[$base].' aceptado por la DIAN.');
             $d += ['referencia_id' => $ref->id, 'concepto' => $tipo === '92' ? '3' : '2'];
             $d['lineas'] = $ref->lineas;
         }
