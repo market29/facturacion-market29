@@ -168,7 +168,7 @@ La DIAN exige conservar los documentos electrónicos mientras la declaración no
 
 ## Paso 10 · Renovaciones anuales
 
-- Certificado de firma: cada año (fecha en Configuración → DIAN).
+- Certificado de firma: vence el **2028-09-21** (Camerfirma, comprado por 2 años vía FirmaPass). Renovar en agosto de 2028 y volver a cargarlo con `php artisan dian:cert`.
 - Resolución de numeración: vence según su vigencia o cuando se agote el rango; el sistema avisa cuando falte poco.
 
 ---
@@ -196,7 +196,7 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 ### Lista corta (marca conforme avances)
 
 - [ ] Paso 0 — sistema corriendo, contraseña cambiada
-- [ ] Paso 1 — certificado en `insumos/certificado.p12` + `DIAN_CERT_PASSWORD` → check verde
+- [x] Paso 1 — certificado Camerfirma (vía FirmaPass) cargado en el servidor, vigente hasta 2028-09-21
 - [ ] Paso 2 — Software ID / PIN / Test Set ID en `.env` → checks verdes
 - [ ] Paso 3 — empresa con datos del RUT
 - [ ] Paso 4 — set de pruebas aceptado → portal dice **Habilitado**
