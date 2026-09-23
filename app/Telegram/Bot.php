@@ -34,7 +34,7 @@ class Bot
         }
         $chat = (string) $msg['chat']['id'];
         if (! self::autorizado($chat, $msg['chat']['type'] ?? '')) {
-            Log::info("Telegram: chat no autorizado $chat");
+            Log::warning("Telegram: chat no autorizado $chat (".($msg['chat']['type'] ?? '?').")");
             if (($msg['chat']['type'] ?? '') === 'private') {
                 Telegram::enviar($chat, "Este bot es privado.\nTu chat id es <code>$chat</code>.");
             }
