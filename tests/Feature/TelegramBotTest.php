@@ -3,42 +3,51 @@
 namespace Tests\Feature;
 
 use App\Dian\Catalog;
+use App\Mail\DocumentoMail;
 use App\Models\Contact;
 use App\Models\Document;
+use App\Models\User;
 use App\Telegram\Asistente;
+use App\Telegram\Bot;
 use Database\Seeders\DatabaseSeeder;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Tests\TestCase;
 
-/** El bot: autorización, idempotencia, bucle con Claude (transporte HTTP falso) y la regla de oro: nada se emite sin el botón. */
+/** El bot: autorización, idempotencia, bucle con Claude (transporte HTTP falso) y la regla de oro: nada se emite sin el botón del borrador vigente. */
 class TelegramBotTest extends TestCase
 {
     use RefreshDatabase;
 
     private const CHAT = '111';
 
+    private ?int $henryId = null;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->app->useStoragePath(sys_get_temp_dir().'/m29-storage-bot');
         $this->seed(DatabaseSeeder::class);
         config([
             'services.telegram' => ['token' => 'TEST', 'secret' => 'secreto', 'chats' => [self::CHAT]],
             'services.anthropic' => ['key' => 'sk-test', 'model' => 'claude-opus-5', 'effort' => 'medium'],
+            'mail.copia' => 'hola@market29.dev',
         ]);
         Http::fake([
-            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => []]),
-            'www.datos.gov.co/*' => Http::response([['valor' => '4000.00', 'vigenciadesde' => '2026-09-23T00:00:00.000']]),
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 500]]),
+            'www.datos.gov.co/*' => Http::response([['valor' => '4000.00', 'vigenciadesde' => '2026-09-23T00:00:00.000', 'vigenciahasta' => '2026-09-23T00:00:00.000']]),
         ]);
-        Cache::forget('trm');
+        Cache::flush();
     }
 
+    /** Transporte HTTP falso para el SDK de Anthropic: registra cada petición y devuelve respuestas preparadas. */
     private function claude(array $respuestas): object
     {
         $fake = new class($respuestas) implements ClientInterface
@@ -52,13 +61,46 @@ class TelegramBotTest extends TestCase
                 $crudo = (string) $request->getBody();
                 $this->peticiones[] = ['crudo' => $crudo, 'body' => json_decode($crudo, true), 'beta' => $request->getHeaderLine('anthropic-beta')];
                 $r = array_shift($this->respuestas) ?? throw new \RuntimeException('El test no preparó más respuestas de Claude');
+                $estado = $r['__estado'] ?? 200;
+                unset($r['__estado']);
 
-                return new Response(200, ['Content-Type' => 'application/json'], json_encode($r));
+                return new Response($estado, ['Content-Type' => 'application/json'], json_encode($r));
             }
         };
         $this->app->instance(Asistente::class, new Asistente($fake));
 
         return $fake;
+    }
+
+    /** Sustituye el único punto que habla con la DIAN. */
+    private function dianResponde(string $estado, array $errores = []): void
+    {
+        $this->app->bind(Bot::class, fn ($app) => new class($app->make(Asistente::class), $estado, $errores) extends Bot
+        {
+            public function __construct(Asistente $a, private string $estado, private array $errores)
+            {
+                parent::__construct($a);
+            }
+
+            protected function enviarDian(Document $doc): void
+            {
+                file_put_contents($doc->respuestaPath(), '<ApplicationResponse><cbc:IssueDate>2026-09-23</cbc:IssueDate><cbc:IssueTime>10:00:00-05:00</cbc:IssueTime></ApplicationResponse>');
+                $doc->update(['estado' => $this->estado, 'dian_estado' => $this->estado === 'aceptado' ? '00' : '99',
+                    'dian_mensaje' => $this->estado === 'aceptado' ? 'Procesado Correctamente.' : 'Documento con errores en campos mandatorios.',
+                    'dian_errores' => $this->errores ?: null, 'tiene_respuesta' => true]);
+            }
+        });
+    }
+
+    private function certificadoDePrueba(): void
+    {
+        $path = sys_get_temp_dir().'/m29-test.p12';
+        if (! is_file($path)) {
+            $key = openssl_pkey_new(['private_key_bits' => 2048]);
+            $cert = openssl_csr_sign(openssl_csr_new(['commonName' => 'Prueba'], $key), null, $key, 365, ['digest_alg' => 'sha256']);
+            openssl_pkcs12_export_to_file($cert, $path, $key, 'test');
+        }
+        config(['dian.cert_path' => $path, 'dian.cert_password' => 'test', 'dian.software_id' => 'aae35b45-6f9a-4da5-a32c-78d63da52364', 'dian.pin' => '12345', 'dian.env' => 'habilitacion']);
     }
 
     private static function msg(string $stop, array $content): array
@@ -72,20 +114,48 @@ class TelegramBotTest extends TestCase
         return ['type' => 'tool_use', 'id' => $id, 'name' => $nombre, 'input' => $input ?: new \stdClass, 'caller' => ['type' => 'direct']];
     }
 
+    private static function fin(string $texto): array
+    {
+        return self::msg('end_turn', [['type' => 'text', 'text' => $texto, 'citations' => null]]);
+    }
+
     private function webhook(array $update, string $secreto = 'secreto')
     {
         return $this->postJson('/api/telegram/webhook', $update, ['X-Telegram-Bot-Api-Secret-Token' => $secreto]);
     }
 
-    private static function texto(string $chat, string $t, int $id): array
+    private static function texto(string $chat, string $t, int $id, string $tipo = 'private'): array
     {
-        return ['update_id' => $id, 'message' => ['message_id' => $id, 'chat' => ['id' => (int) $chat], 'text' => $t]];
+        return ['update_id' => $id, 'message' => ['message_id' => $id, 'chat' => ['id' => (int) $chat, 'type' => $tipo], 'text' => $t]];
+    }
+
+    private static function boton(string $data, int $id, string $chat = self::CHAT): array
+    {
+        return ['update_id' => $id, 'callback_query' => ['id' => "cb$id", 'data' => $data, 'message' => ['message_id' => 500, 'chat' => ['id' => (int) $chat, 'type' => 'private']]]];
     }
 
     /** @return array<int, array> cuerpos enviados a un método de la Bot API */
     private function enviados(string $metodo): array
     {
-        return Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), "/$metodo"))->map(fn ($p) => $p[0]->data())->all();
+        return Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), "/$metodo"))->map(fn ($p) => $p[0]->data())->values()->all();
+    }
+
+    private function henry(): Contact
+    {
+        return Contact::create(['tipo_documento' => '42', 'numero' => '117220877', 'nombre' => 'Henry Díaz Aguilera', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CL', 'ciudad' => 'Santiago', 'email' => 'henry@example.com']);
+    }
+
+    /** Pide una factura a Henry por USD y devuelve el id del borrador que quedó vigente. */
+    private function prepararFacturaHenry(int $update, float $precio = 200): string
+    {
+        $this->henryId ??= $this->henry()->id;
+        $this->claude([
+            self::msg('tool_use', [self::herramienta('toolu_1', 'preparar_factura', ['cliente_id' => $this->henryId, 'lineas' => [['descripcion' => 'Ajustes gestorpro', 'cantidad' => 1, 'precio' => $precio]], 'moneda' => 'USD', 'tasa' => 4000])]),
+            self::fin('Listo, revisa el borrador.'),
+        ]);
+        $this->webhook(self::texto(self::CHAT, "factúrale a henry $precio dólares", $update));
+
+        return Cache::get('tg:activo:'.self::CHAT)['id'];
     }
 
     public function test_webhook_exige_el_secreto(): void
@@ -94,11 +164,12 @@ class TelegramBotTest extends TestCase
         $this->postJson('/api/telegram/webhook', self::texto(self::CHAT, 'hola', 1))->assertForbidden();
     }
 
-    public function test_chat_ajeno_solo_recibe_su_id_y_cada_update_se_procesa_una_vez(): void
+    public function test_chat_ajeno_solo_recibe_su_id_los_grupos_se_ignoran_y_cada_update_se_procesa_una_vez(): void
     {
         $claude = $this->claude([]);
         $this->webhook(self::texto('999', 'factúrale a alguien', 7))->assertNoContent();
         $this->webhook(self::texto('999', 'factúrale a alguien', 7))->assertNoContent(); // reintento de Telegram
+        $this->webhook(self::texto(self::CHAT, 'factúrale a alguien', 8, 'group'))->assertNoContent(); // el id autorizado, pero en un grupo
 
         $mensajes = $this->enviados('sendMessage');
         $this->assertCount(1, $mensajes);
@@ -109,13 +180,13 @@ class TelegramBotTest extends TestCase
 
     public function test_factura_en_lenguaje_natural_queda_en_borrador_y_no_se_emite(): void
     {
-        $henry = Contact::create(['tipo_documento' => '42', 'numero' => '117220877', 'nombre' => 'Henry Díaz Aguilera', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CL', 'ciudad' => 'Santiago', 'email' => 'henry@example.com']);
+        $henry = $this->henry();
         $claude = $this->claude([
             self::msg('tool_use', [['type' => 'thinking', 'thinking' => '', 'signature' => 'firma-1'], self::herramienta('toolu_1', 'buscar_clientes', ['texto' => 'henry diaz'])]),
             self::msg('tool_use', [self::herramienta('toolu_2', 'consultar_trm', [])]),
             self::msg('tool_use', [self::herramienta('toolu_3', 'preparar_factura', ['cliente_id' => $henry->id, 'lineas' => [['descripcion' => 'Ajustes gestorpro', 'cantidad' => 1, 'precio' => 200]], 'moneda' => 'USD', 'tasa' => 4000])]),
-            self::msg('end_turn', [['type' => 'text', 'text' => 'Te dejé el borrador para que lo revises.', 'citations' => null]]),
-            self::msg('end_turn', [['type' => 'text', 'text' => 'Con gusto.', 'citations' => null]]),
+            self::fin('Te dejé el borrador para que lo revises.'),
+            self::fin('Con gusto.'),
         ]);
 
         $this->webhook(self::texto(self::CHAT, 'factúrale a henry diaz 200 dólares por ajustes de gestorpro', 10))->assertNoContent();
@@ -151,12 +222,79 @@ class TelegramBotTest extends TestCase
         $this->assertCount(9, $claude->peticiones[4]['body']['messages']);
     }
 
+    public function test_emitir_crea_envia_a_la_dian_manda_el_correo_y_devuelve_el_pdf(): void
+    {
+        $this->certificadoDePrueba();
+        Mail::fake();
+        $id = $this->prepararFacturaHenry(50);
+        $this->dianResponde('aceptado');
+
+        $this->webhook(self::boton("emitir:$id", 51));
+
+        $doc = Document::sole();
+        $this->assertSame(['aceptado', 'USD', 4000.0, 800000.0, 200.0], [$doc->estado, $doc->moneda, $doc->trm, $doc->total, $doc->total_moneda]);
+        $this->assertSame('Henry Díaz Aguilera', $doc->contact->nombre);
+        Mail::assertSent(DocumentoMail::class, fn ($m) => $m->hasTo('henry@example.com') && $m->hasBcc('hola@market29.dev'));
+        $this->assertCount(1, $this->enviados('sendDocument'));
+        $this->assertTrue(collect($this->enviados('sendMessage'))->contains(fn ($x) => str_contains($x['text'], "{$doc->numero_completo} aceptada por la DIAN") && str_contains($x['text'], 'enviada a henry@example.com')));
+
+        // El mismo botón otra vez: no se emite de nuevo
+        $this->webhook(self::boton("emitir:$id", 52));
+        $this->assertSame(1, Document::count());
+    }
+
+    public function test_rechazo_de_la_dian_se_informa_y_no_se_envia_correo(): void
+    {
+        $this->certificadoDePrueba();
+        Mail::fake();
+        $id = $this->prepararFacturaHenry(60);
+        $this->dianResponde('rechazado', ['Regla: FAK61, Rechazo: …']);
+
+        $this->webhook(self::boton("emitir:$id", 61));
+
+        $this->assertSame('rechazado', Document::sole()->estado);
+        Mail::assertNothingSent();
+        $this->assertTrue(collect($this->enviados('sendMessage'))->contains(fn ($x) => str_contains($x['text'], '<b>rechazó</b>') && str_contains($x['text'], 'FAK61')));
+    }
+
+    public function test_al_corregir_solo_el_borrador_nuevo_se_puede_emitir(): void
+    {
+        $viejo = $this->prepararFacturaHenry(70, 200);
+        $nuevo = $this->prepararFacturaHenry(72, 250);
+        $this->assertNotSame($viejo, $nuevo);
+        $this->assertNull(Cache::get("tg:borrador:$viejo"));
+
+        // Al preparar el nuevo se le quitaron los botones al resumen anterior
+        $this->assertNotEmpty(array_filter($this->enviados('editMessageReplyMarkup'), fn ($x) => $x['message_id'] === 500 && $x['reply_markup']['inline_keyboard'] === []));
+
+        $this->webhook(self::boton("emitir:$viejo", 74));
+        $this->assertSame(0, Document::count());
+        $this->assertStringContainsString('ya no está vigente', collect($this->enviados('sendMessage'))->last()['text']);
+
+        // /nuevo también invalida el borrador vigente
+        $this->webhook(self::texto(self::CHAT, '/nuevo', 75));
+        $this->webhook(self::boton("emitir:$nuevo", 76));
+        $this->assertSame(0, Document::count());
+    }
+
+    public function test_cancelar_y_emitir_comparten_candado_y_un_chat_ajeno_no_puede_pulsar(): void
+    {
+        $id = $this->prepararFacturaHenry(80);
+        Cache::add("tg:decidido:$id", 'cancelar', 600); // la otra pulsación llegó primero
+
+        $this->webhook(self::boton("emitir:$id", 81));
+        $this->assertSame('Ese borrador ya se canceló. No se emitió nada.', collect($this->enviados('sendMessage'))->last()['text']);
+
+        $this->webhook(self::boton("emitir:$id", 82, '999')); // chat no autorizado
+        $this->assertSame(0, Document::count());
+    }
+
     public function test_no_responsable_de_iva_no_puede_facturar_con_iva(): void
     {
         $c = Contact::create(['tipo_documento' => '13', 'numero' => '1012345986', 'nombre' => 'Andrés Triana', 'tipo_persona' => '2', 'regimen' => '49', 'pais' => 'CO', 'municipio' => '11001', 'email' => 'a@example.com']);
         $claude = $this->claude([
             self::msg('tool_use', [self::herramienta('toolu_1', 'preparar_factura', ['cliente_id' => $c->id, 'lineas' => [['descripcion' => 'Web', 'cantidad' => 1, 'precio' => 100000, 'iva' => 19]]])]),
-            self::msg('end_turn', [['type' => 'text', 'text' => 'Quité el IVA.', 'citations' => null]]),
+            self::fin('Quité el IVA.'),
         ]);
 
         $this->webhook(self::texto(self::CHAT, 'factura con iva', 20));
@@ -167,12 +305,12 @@ class TelegramBotTest extends TestCase
         $this->assertFalse(collect($this->enviados('sendMessage'))->contains(fn ($x) => isset($x['reply_markup'])));
     }
 
-    public function test_crear_cliente_resuelve_el_municipio_y_no_duplica(): void
+    public function test_crear_cliente_resuelve_el_municipio_normaliza_el_nit_y_no_duplica(): void
     {
         $claude = $this->claude([
-            self::msg('tool_use', [self::herramienta('toolu_1', 'crear_cliente', ['tipo_documento' => '31', 'numero' => '901.234.567', 'nombre' => 'Tiendas Aura SAS', 'tipo_persona' => '1', 'pais' => 'CO', 'municipio' => 'bucaramanga', 'email' => 'facturas@aura.co'])]),
+            self::msg('tool_use', [self::herramienta('toolu_1', 'crear_cliente', ['tipo_documento' => '31', 'numero' => 'NIT 901.234.567', 'nombre' => 'Tiendas Aura SAS', 'tipo_persona' => '1', 'pais' => 'CO', 'municipio' => 'bucaramanga', 'email' => 'facturas@aura.co'])]),
             self::msg('tool_use', [self::herramienta('toolu_2', 'crear_cliente', ['tipo_documento' => '31', 'numero' => '901234567', 'nombre' => 'Tiendas Aura', 'tipo_persona' => '1', 'pais' => 'CO', 'municipio' => 'Bucaramanga'])]),
-            self::msg('end_turn', [['type' => 'text', 'text' => 'Listo.', 'citations' => null]]),
+            self::fin('Listo.'),
         ]);
 
         $this->webhook(self::texto(self::CHAT, 'crea a Tiendas Aura', 30));
@@ -182,23 +320,52 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('"ya_existia":true', $claude->peticiones[2]['body']['messages'][4]['content'][0]['content']);
     }
 
-    public function test_emitir_dos_veces_o_cancelar_no_crea_documentos(): void
+    public function test_panel_web_normaliza_el_numero_antes_de_validar(): void
     {
-        $datos = ['tipo' => '01', 'contact_id' => 1, 'lineas' => []];
-        Cache::put('tg:borrador:aaaa', ['chat' => self::CHAT, 'datos' => $datos], 600);
-        Cache::put('tg:borrador:bbbb', ['chat' => self::CHAT, 'datos' => $datos], 600);
-        Cache::put('tg:borrador:cccc', ['chat' => '999', 'datos' => $datos], 600);
-        Cache::add('tg:emitido:aaaa', true, 600); // ya se había pulsado
+        $this->actingAs(User::first());
+        $datos = ['tipo_documento' => '31', 'numero' => 'NIT 901.234.567', 'nombre' => 'Aura', 'tipo_persona' => '1', 'regimen' => '49', 'pais' => 'CO', 'municipio' => '68001'];
 
-        $boton = fn (string $data, int $id) => ['update_id' => $id, 'callback_query' => ['id' => "cb$id", 'data' => $data, 'message' => ['message_id' => 5, 'chat' => ['id' => (int) self::CHAT]]]];
-        $this->webhook($boton('emitir:aaaa', 40));
-        $this->webhook($boton('cancelar:bbbb', 41));
-        $this->webhook($boton('emitir:cccc', 42)); // borrador de otro chat
+        $this->post('/contactos', $datos)->assertSessionHasNoErrors();
+        $this->assertSame(['901234567', Catalog::dv('901234567')], [Contact::sole()->numero, Contact::sole()->dv]);
 
-        $textos = array_column($this->enviados('sendMessage'), 'text');
-        $this->assertSame(['Esa factura ya se emitió o se está emitiendo.', 'Cancelada. No se envió nada a la DIAN.'], array_slice($textos, 0, 2));
-        $this->assertStringContainsString('ya no existe', $textos[2]);
-        $this->assertNull(Cache::get('tg:borrador:bbbb'));
-        $this->assertSame(0, Document::count());
+        // El mismo NIT escrito con puntos es un duplicado: error de validación, no un 500
+        $this->post('/contactos', ['numero' => '901.234.567'] + $datos)->assertSessionHasErrors('numero');
+
+        // Los documentos del exterior sí conservan letras
+        $this->post('/contactos', ['tipo_documento' => '50', 'numero' => 'rde-240830-dh1', 'pais' => 'MX', 'municipio' => null, 'ciudad' => 'CDMX'] + $datos)->assertSessionHasNoErrors();
+        $this->assertTrue(Contact::where('numero', 'RDE240830DH1')->exists());
+    }
+
+    public function test_historial_rechazado_por_el_api_se_reinicia_en_vez_de_bloquear_el_chat(): void
+    {
+        Cache::put('tg:hist:'.self::CHAT, [['role' => 'user', 'content' => 'viejo'], ['role' => 'assistant', 'content' => [['type' => 'text', 'text' => 'ok']]]], 600);
+        $claude = $this->claude([
+            ['__estado' => 400, 'type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'historial inválido']],
+            self::fin('Hola de nuevo.'),
+        ]);
+
+        $this->webhook(self::texto(self::CHAT, 'hola', 90));
+
+        $this->assertCount(3, $claude->peticiones[0]['body']['messages']);
+        $this->assertCount(1, $claude->peticiones[1]['body']['messages']);
+        $this->assertSame('Hola de nuevo.', collect($this->enviados('sendMessage'))->last()['text']);
+    }
+
+    public function test_un_resumen_largo_se_parte_y_los_botones_van_con_el_total(): void
+    {
+        $henry = $this->henry();
+        $lineas = array_map(fn ($i) => ['descripcion' => "Servicio $i ".str_repeat('detalle ', 35), 'cantidad' => 1, 'precio' => 10], range(1, 15));
+        $this->claude([self::msg('tool_use', [self::herramienta('toolu_1', 'preparar_factura', ['cliente_id' => $henry->id, 'lineas' => $lineas, 'moneda' => 'USD', 'tasa' => 4000])]), self::fin('Listo.')]);
+
+        $this->webhook(self::texto(self::CHAT, 'factura larga', 95));
+
+        $resumen = array_values(array_filter($this->enviados('sendMessage'), fn ($x) => str_contains($x['text'], 'Servicio') || str_contains($x['text'], 'Total')));
+        $this->assertGreaterThan(1, count($resumen));
+        foreach ($resumen as $i => $x) {
+            $this->assertLessThanOrEqual(4096, mb_strlen($x['text']));
+            $this->assertSame($i === count($resumen) - 1, isset($x['reply_markup']));
+        }
+        $this->assertStringContainsString('<b>Total:</b>', end($resumen)['text']);
+        $this->assertStringContainsString('15 líneas', end($resumen)['text']);
     }
 }

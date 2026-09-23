@@ -7,12 +7,17 @@ use App\Dian\Dian;
 use App\Dian\Documents;
 use App\Models\Contact;
 use App\Models\Document;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
-/** Recibe los updates de Telegram. Solo el botón "Emitir y enviar" crea y envía facturas a la DIAN. */
+/**
+ * Recibe los updates de Telegram. Solo el botón "Emitir y enviar" del borrador vigente crea y envía facturas a la DIAN.
+ */
 class Bot
 {
+    const TTL_ACTIVO = 1800; // igual que el borrador
+
     public function __construct(private Asistente $asistente) {}
 
     public function manejar(array $update): void
@@ -28,9 +33,11 @@ class Bot
             return;
         }
         $chat = (string) $msg['chat']['id'];
-        if (! self::autorizado($chat)) {
+        if (! self::autorizado($chat, $msg['chat']['type'] ?? '')) {
             Log::info("Telegram: chat no autorizado $chat");
-            Telegram::enviar($chat, "Este bot es privado.\nTu chat id es <code>$chat</code>.");
+            if (($msg['chat']['type'] ?? '') === 'private') {
+                Telegram::enviar($chat, "Este bot es privado.\nTu chat id es <code>$chat</code>.");
+            }
 
             return;
         }
@@ -41,8 +48,26 @@ class Bot
 
             return;
         }
+
+        // Un mensaje a la vez por chat: dos en paralelo se pisarían el historial
+        try {
+            Cache::lock("tg:chat:$chat", 300)->block(90, fn () => $this->conversar($chat, $texto));
+        } catch (LockTimeoutException) {
+            Telegram::enviar($chat, 'Sigo trabajando en tu mensaje anterior. Escríbeme de nuevo cuando te responda.');
+        }
+    }
+
+    /** Solo chats privados de la lista: en un chat privado el id del chat es el de la persona. */
+    public static function autorizado(string $chat, string $tipo = 'private'): bool
+    {
+        return $tipo === 'private' && in_array($chat, config('services.telegram.chats'), true);
+    }
+
+    private function conversar(string $chat, string $texto): void
+    {
         if ($texto === '/nuevo') {
             $this->asistente->olvidar($chat);
+            $this->anularActivo($chat);
             Telegram::enviar($chat, 'Listo, empezamos de cero.');
 
             return;
@@ -51,106 +76,145 @@ class Bot
         Telegram::escribiendo($chat);
         $r = $this->asistente->responder($chat, $texto);
         if ($r['texto'] !== '') {
-            Telegram::enviar($chat, Telegram::e($r['texto']));
+            Telegram::texto($chat, $r['texto']);
         }
         if ($r['borrador']) {
             $this->mostrarBorrador($chat, $r['borrador']);
         }
     }
 
-    public static function autorizado(string $chat): bool
-    {
-        return in_array($chat, config('services.telegram.chats'), true);
-    }
-
-    /** Resumen armado por el sistema (no por Claude) a partir del borrador validado. */
+    /** Resumen armado por el sistema (no por Claude) a partir del borrador validado. Deja vigente solo este borrador. */
     private function mostrarBorrador(string $chat, string $id): void
     {
         $d = Cache::get("tg:borrador:$id")['datos'] ?? null;
         if (! $d) {
             return;
         }
+        $this->anularActivo($chat);
+
         $c = Contact::findOrFail($d['contact_id']);
         $m = $d['moneda'];
         $ext = $m !== 'COP';
         $t = Document::totales($d['lineas'], $ext ? (float) $d['trm'] : 1.0);
         $e = fn ($s) => Telegram::e($s);
 
-        $lineas = '';
-        foreach ($t['lineas'] as $i => $l) {
-            $lineas .= ($i + 1).'. '.$e($l['descripcion']).' — '.self::num($l['cantidad']).' × '.self::dinero($ext ? $l['precio_moneda'] : $l['precio'], $m).' = '.self::dinero($ext ? $l['subtotal_moneda'] : $l['subtotal'], $m)."\n";
-        }
-        $prod = Dian::ambiente() === 'produccion';
-
-        $html = "<b>Factura electrónica · borrador</b>\n\n"
-            ."<b>Cliente:</b> {$e($c->nombre)}\n"
+        $partes = [
+            "<b>Factura electrónica · borrador</b>\n\n<b>Cliente:</b> {$e($c->nombre)}\n"
             .$e(Catalog::IDENTIFICACION[$c->tipo_documento] ?? $c->tipo_documento).' '.$e($c->numero).($c->dv ? "-{$c->dv}" : '').' · '.$e(Catalog::PAISES[$c->pais] ?? $c->pais)."\n"
-            .'<b>Correo:</b> '.($c->email ? $e($c->email) : 'sin correo: no se le podrá enviar')."\n\n"
-            .$lineas."\n"
-            .($ext
+            .'<b>Correo:</b> '.($c->email ? $e($c->email) : 'sin correo: no se le podrá enviar')."\n",
+        ];
+        foreach ($t['lineas'] as $i => $l) {
+            $partes[] = ($i + 1).'. '.$e($l['descripcion']).' — '.self::num($l['cantidad']).' × '.self::dinero($ext ? $l['precio_moneda'] : $l['precio'], $m).' = '.self::dinero($ext ? $l['subtotal_moneda'] : $l['subtotal'], $m);
+        }
+        foreach (Telegram::trozos((string) $d['nota'], 1500) as $i => $trozo) {
+            $partes[] = ($i === 0 ? '<b>Nota:</b> ' : '').$e($trozo);
+        }
+        // El total, las condiciones y los botones van siempre juntos en el último mensaje
+        $pie = "\n".($ext
                 ? '<b>Total:</b> '.self::dinero($t['total_moneda'], $m).' × '.self::num($d['trm'], 2).' = <b>'.self::dinero($t['total'], 'COP')."</b>\n"
                 : '<b>Total:</b> <b>'.self::dinero($t['total'], 'COP')."</b>\n")
             .'<b>Pago:</b> '.($d['forma_pago'] === '2' ? 'crédito' : 'contado').' · '.$e(Catalog::MEDIOS_PAGO[$d['medio_pago']] ?? $d['medio_pago']).($d['vencimiento'] ? ' · vence '.$e($d['vencimiento']) : '')."\n"
-            .($d['nota'] ? '<b>Nota:</b> '.$e($d['nota'])."\n" : '')
-            ."\n".($prod ? 'Al emitirla queda con validez fiscal ante la DIAN y se envía al correo del cliente.' : 'Ambiente de pruebas: no tiene validez fiscal.');
+            .(count($t['lineas']) > 1 ? count($t['lineas'])." líneas\n" : '')
+            ."\n".(Dian::ambiente() === 'produccion' ? 'Al emitirla queda con validez fiscal ante la DIAN y se envía al correo del cliente.' : 'Ambiente de pruebas: no tiene validez fiscal.');
 
-        Telegram::enviar($chat, $html, [[
+        $mensajes = [''];
+        foreach ($partes as $p) {
+            $i = array_key_last($mensajes);
+            if ($mensajes[$i] !== '' && strlen($mensajes[$i]) + strlen($p) + 1 > Telegram::LIMITE) {
+                $mensajes[] = '';
+                $i++;
+            }
+            $mensajes[$i] .= ($mensajes[$i] === '' ? '' : "\n").$p;
+        }
+        if (strlen(end($mensajes)) + strlen($pie) > Telegram::LIMITE) {
+            $mensajes[] = '';
+        }
+        $mensajes[array_key_last($mensajes)] .= $pie;
+
+        foreach ($mensajes as $i => $html) {
+            if ($i < count($mensajes) - 1) {
+                Telegram::enviar($chat, $html);
+            }
+        }
+        $r = Telegram::enviar($chat, end($mensajes), [[
             ['text' => 'Emitir y enviar', 'callback_data' => "emitir:$id"],
             ['text' => 'Cancelar', 'callback_data' => "cancelar:$id"],
         ]]);
+        if (! ($r['ok'] ?? false)) {
+            Cache::forget("tg:borrador:$id");
+            Telegram::enviar($chat, 'No pude mostrarte el resumen de la factura, así que la descarté. Pídemela de nuevo.');
+
+            return;
+        }
+        Cache::put("tg:activo:$chat", ['id' => $id, 'mensaje' => $r['result']['message_id'] ?? 0], self::TTL_ACTIVO);
+    }
+
+    /** Invalida el borrador vigente del chat y le quita los botones a su mensaje. */
+    private function anularActivo(string $chat): void
+    {
+        $activo = Cache::pull("tg:activo:$chat");
+        if ($activo) {
+            Cache::forget("tg:borrador:{$activo['id']}");
+            Telegram::quitarBotones($chat, (int) $activo['mensaje']);
+        }
     }
 
     private function boton(array $cb): void
     {
         $chat = (string) ($cb['message']['chat']['id'] ?? '');
         Telegram::api('answerCallbackQuery', ['callback_query_id' => $cb['id'] ?? '']);
-        if (! self::autorizado($chat)) {
+        if (! self::autorizado($chat, $cb['message']['chat']['type'] ?? '')) {
             return;
         }
         [$accion, $id] = array_pad(explode(':', (string) ($cb['data'] ?? ''), 2), 2, '');
-        Telegram::api('editMessageReplyMarkup', ['chat_id' => $chat, 'message_id' => $cb['message']['message_id'] ?? 0, 'reply_markup' => ['inline_keyboard' => []]]);
+        Telegram::quitarBotones($chat, (int) ($cb['message']['message_id'] ?? 0));
 
         $borrador = Cache::get("tg:borrador:$id");
-        if (! $borrador || $borrador['chat'] !== $chat) {
-            Telegram::enviar($chat, 'Ese borrador ya no existe (vencen a los 30 minutos). Pídeme la factura de nuevo.');
+        $vigente = (Cache::get("tg:activo:$chat")['id'] ?? null) === $id;
+        if (! $borrador || ! $vigente || $borrador['chat'] !== $chat) {
+            Telegram::enviar($chat, 'Ese borrador ya no está vigente (lo reemplazó uno más reciente o pasaron 30 minutos). No se emitió nada.');
+
+            return;
+        }
+        if (! in_array($accion, ['emitir', 'cancelar'], true)) {
+            return;
+        }
+        // Emitir y Cancelar comparten candado: la primera pulsación decide y el mensaje siempre dice la verdad
+        if (! Cache::add("tg:decidido:$id", $accion, 86400)) {
+            Telegram::enviar($chat, Cache::get("tg:decidido:$id") === 'cancelar'
+                ? 'Ese borrador ya se canceló. No se emitió nada.'
+                : 'Esa factura ya se emitió o se está emitiendo.');
 
             return;
         }
         if ($accion === 'cancelar') {
-            Cache::forget("tg:borrador:$id");
+            $this->anularActivo($chat);
             Telegram::enviar($chat, 'Cancelada. No se envió nada a la DIAN.');
 
             return;
         }
-        if ($accion !== 'emitir') {
-            return;
-        }
-        // Un borrador se emite una sola vez aunque se pulse el botón dos veces o Telegram reintente
-        if (! Cache::add("tg:emitido:$id", true, 86400)) {
-            Telegram::enviar($chat, 'Esa factura ya se emitió o se está emitiendo.');
-
-            return;
-        }
-        Cache::forget("tg:borrador:$id");
-        $this->emitir($chat, $borrador['datos']);
+        $this->emitir($chat, $id, $borrador['datos']);
     }
 
-    private function emitir(string $chat, array $datos): void
+    private function emitir(string $chat, string $id, array $datos): void
     {
         Telegram::enviar($chat, 'Firmando y enviando a la DIAN…');
-        $e = fn ($s) => Telegram::e($s);
+        $e = fn ($s) => Telegram::e(mb_substr((string) $s, 0, 1500));
 
         try {
             $doc = Documents::crear($datos);
         } catch (\Throwable $ex) {
-            Telegram::enviar($chat, 'No pude generar la factura: '.$e($ex->getMessage()));
+            // No se creó nada (crear es atómico): se libera el candado para poder reintentar con el mismo botón
+            Cache::forget("tg:decidido:$id");
+            Telegram::enviar($chat, 'No pude generar la factura: '.$e($ex->getMessage()), [[['text' => 'Reintentar', 'callback_data' => "emitir:$id"]]]);
 
             return;
         }
+        $this->anularActivo($chat);
         $link = rtrim(config('app.url'), '/').'/documentos/'.$doc->id;
 
         try {
-            Documents::enviar($doc);
+            $this->enviarDian($doc);
         } catch (\Throwable $ex) {
             Log::error("Telegram: envío DIAN de {$doc->numero_completo}: ".$ex->getMessage());
             Telegram::enviar($chat, "<b>{$doc->numero_completo}</b> quedó firmada pero no se pudo enviar a la DIAN: ".$e($ex->getMessage())."\nReintenta desde el panel: $link");
@@ -191,6 +255,12 @@ class Bot
         } catch (\Throwable $ex) {
             Log::warning("Telegram: PDF de {$doc->numero_completo}: ".$ex->getMessage());
         }
+    }
+
+    /** Único punto que habla con la DIAN (las pruebas lo sustituyen para no enviar nada real). */
+    protected function enviarDian(Document $doc): void
+    {
+        Documents::enviar($doc);
     }
 
     private static function dinero(float|int|string|null $v, string $moneda): string

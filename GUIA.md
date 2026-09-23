@@ -181,6 +181,39 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 
 ---
 
+## Paso 13 · Bot de Telegram con Claude (facturar escribiendo)
+
+Le escribes al bot en lenguaje natural ("factúrale a Henry 200 dólares por ajustes de gestorpro", "créame el cliente Tiendas Aura SAS, NIT 901234567, Bucaramanga, facturas@aura.co"). Claude busca o crea el cliente, consulta la TRM si es en dólares y te muestra un **resumen armado por el sistema** con dos botones. **Nada llega a la DIAN hasta que pulses "Emitir y enviar"**; entonces se firma, se envía a la DIAN, se le manda por correo al cliente (copia a hola@market29.dev) y el bot te devuelve el PDF.
+
+Solo tu chat puede usarlo: cualquier otra persona que encuentre el bot solo recibe "Este bot es privado".
+
+### Lo que haces tú (10 minutos)
+
+1. **Crear el bot con BotFather.** En Telegram abre **@BotFather** (el de la palomita azul) → `/newbot` → nombre: `MARKET29 Facturación` → usuario: uno libre que termine en `bot`, p. ej. `market29_facturacion_bot`. BotFather te da un **token** (algo como `123456789:AAH…`). Ese token es la llave del bot: no lo compartas.
+   - Recomendado en BotFather: `/setjoingroups` → *Disable* (que nadie lo meta en grupos) y `/setuserpic` con el logo (`public/icon-512.png` del proyecto).
+2. **Crear la llave de Claude.** En https://console.anthropic.com → *Billing*: carga crédito (mínimo USD 5) → *API Keys* → *Create Key* con nombre `market29-facturacion` → copia la llave (`sk-ant-…`; solo se muestra una vez).
+3. Pon ambos en `insumos/telegram.txt` (esa carpeta no va a git) y avísame:
+```
+TELEGRAM_BOT_TOKEN=
+ANTHROPIC_API_KEY=
+```
+
+### Lo que hago yo
+
+Instalo las llaves en el servidor con un secreto propio para el webhook, conecto el bot (`php artisan telegram:configurar`), tú le escribes `/start`, el bot te responde con tu *chat id* y lo autorizo. Desde ahí, a facturar.
+
+### Costo
+
+Usa Claude Opus 5. Cada factura conversada son unas pocas llamadas: del orden de **USD 0,10–0,20 por factura** (1–2 dólares al mes con 10 facturas). Lo ves en *Usage* de la consola de Anthropic.
+
+### Comandos
+
+- `/nuevo`: olvida la conversación y empieza de cero (útil si se confunde).
+- `/ayuda`: ejemplos.
+- Los borradores vencen a los 30 minutos; un borrador se emite una sola vez aunque pulses el botón dos veces.
+
+---
+
 ### Lista corta (marca conforme avances)
 
 - [ ] Paso 0 — sistema corriendo, contraseña cambiada
@@ -192,3 +225,4 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 - [x] Paso 6 — correo por Brevo configurado y probado (22-09-2026)
 - [ ] Paso 9 — respaldo programado
 - [x] Paso 11 — histórico de Xubio importado
+- [ ] Paso 13 — bot de Telegram: token de BotFather y llave de Anthropic en `insumos/telegram.txt`

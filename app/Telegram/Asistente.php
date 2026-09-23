@@ -3,7 +3,7 @@
 namespace App\Telegram;
 
 use Anthropic\Client;
-use Anthropic\Core\Exceptions\APIStatusException;
+use Anthropic\Core\Exceptions\BadRequestException;
 use App\Dian\Catalog;
 use App\Dian\Dian;
 use App\Dian\Documents;
@@ -35,6 +35,8 @@ class Asistente
 
     const TTL_BORRADOR = 1800;
 
+    const SEGUNDOS = 240;       // techo por mensaje: Telegram no espera y un worker de PHP-FPM no debe quedar ocupado
+
     const SISTEMA = <<<'TXT'
 Eres el asistente de facturación electrónica de MARKET29 (Deryan Joan Monsalve Barajas, persona natural, no responsable de IVA, Floridablanca, Colombia). Deryan te escribe por Telegram para crear clientes y preparar facturas electrónicas de venta.
 
@@ -65,8 +67,8 @@ TXT;
 
         try {
             [$hist, $respuesta] = $this->conversar($hist, $chat);
-        } catch (APIStatusException $e) {
-            if ($e->getCode() !== 400 || ! $previo) {
+        } catch (BadRequestException $e) {
+            if (! $previo) {
                 throw $e;
             }
             // Un historial que el API ya no acepta no debe bloquear el chat: se empieza de cero
@@ -86,7 +88,8 @@ TXT;
     /** Bucle de herramientas. Devuelve el historial actualizado y el texto final de Claude. */
     private function conversar(array $hist, string $chat): array
     {
-        for ($i = 0; $i < self::VUELTAS; $i++) {
+        $inicio = microtime(true);
+        for ($i = 0; $i < self::VUELTAS && microtime(true) - $inicio < self::SEGUNDOS; $i++) {
             $r = $this->llamar($hist);
 
             if (! in_array($r['stop_reason'], ['tool_use', 'end_turn'], true)) {
@@ -116,9 +119,13 @@ TXT;
     /** Llamada al API. Devuelve los bloques en formato del API (JSON plano) para guardarlos tal cual. */
     protected function llamar(array $mensajes): array
     {
+        // El SDK no aplica timeout por sí mismo: lo pone el transporte HTTP
         $cliente = new Client(
             apiKey: config('services.anthropic.key'),
-            requestOptions: $this->transporter ? ['transporter' => $this->transporter, 'maxRetries' => 0] : null,
+            requestOptions: [
+                'transporter' => $this->transporter ?? new \GuzzleHttp\Client(['timeout' => 120, 'connect_timeout' => 10]),
+                'maxRetries' => $this->transporter ? 0 : 1,
+            ],
         );
         $m = $cliente->beta->messages->create(
             maxTokens: 16000,

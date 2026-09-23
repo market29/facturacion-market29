@@ -32,10 +32,12 @@ class TelegramController extends Controller
                 try {
                     app(Bot::class)->manejar($update);
                 } catch (\Throwable $e) {
-                    Log::error('Bot de Telegram: '.$e->getMessage(), ['exception' => $e]);
+                    $mensaje = Telegram::censurar($e->getMessage());
+                    Log::error("Bot de Telegram: $mensaje", ['clase' => $e::class, 'en' => $e->getFile().':'.$e->getLine()]);
                     $chat = (string) ($update['message']['chat']['id'] ?? $update['callback_query']['message']['chat']['id'] ?? '');
-                    if ($chat !== '' && Bot::autorizado($chat)) {
-                        Telegram::enviar($chat, 'Algo falló: '.Telegram::e($e->getMessage()));
+                    $tipo = (string) ($update['message']['chat']['type'] ?? $update['callback_query']['message']['chat']['type'] ?? '');
+                    if ($chat !== '' && Bot::autorizado($chat, $tipo)) {
+                        Telegram::enviar($chat, 'Algo falló: '.Telegram::e(mb_substr($mensaje, 0, 1500))."\nSi se repite, escribe /nuevo.");
                     }
                 }
             });

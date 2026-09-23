@@ -15,13 +15,18 @@ class TrmController extends Controller
         return $trm ? response()->json($trm) : response()->json(['error' => 'TRM no disponible; digítala manualmente.'], 503);
     }
 
-    /** @return array{valor: float, vigencia: string}|null */
+    /** TRM vigente hoy. Los viernes ya se publica la del fin de semana: por eso se filtra por vigencia y no por la más reciente. */
     public static function actual(): ?array
     {
-        return Cache::remember('trm', 6 * 3600, function () {
-            $r = Http::timeout(8)->get('https://www.datos.gov.co/resource/32sa-8pi3.json', ['$order' => 'vigenciadesde DESC', '$limit' => 1])->json();
+        $hoy = now()->toDateString();
 
-            return isset($r[0]['valor']) ? ['valor' => (float) $r[0]['valor'], 'vigencia' => substr($r[0]['vigenciadesde'], 0, 10)] : null;
+        return Cache::remember("trm:$hoy", 6 * 3600, function () use ($hoy) {
+            $r = Http::timeout(8)->get('https://www.datos.gov.co/resource/32sa-8pi3.json', [
+                '$where' => "vigenciadesde <= '{$hoy}T00:00:00.000' AND vigenciahasta >= '{$hoy}T00:00:00.000'",
+                '$limit' => 1,
+            ])->json();
+
+            return isset($r[0]['valor']) ? ['valor' => (float) $r[0]['valor'], 'vigencia' => substr($r[0]['vigenciadesde'], 0, 10).' a '.substr($r[0]['vigenciahasta'], 0, 10)] : null;
         });
     }
 }
