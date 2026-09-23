@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Dian\Catalog;
 use App\Models\Contact;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ContactController extends Controller
@@ -23,28 +22,7 @@ class ContactController extends Controller
 
     private function datos(Request $r, ?Contact $c = null): array
     {
-        $d = $r->validate([
-            'tipo_documento' => ['required', Rule::in(array_keys(Catalog::IDENTIFICACION))],
-            'numero' => ['required', 'string', 'max:20', Rule::unique('contacts')->where('tipo_documento', $r->tipo_documento)->ignore($c)],
-            'nombre' => 'required|string|max:200',
-            'tipo_persona' => 'required|in:1,2',
-            'regimen' => 'required|in:48,49',
-            'responsabilidades' => 'nullable|string|max:100',
-            'direccion' => 'nullable|string|max:200',
-            'pais' => ['required', Rule::in(array_keys(Catalog::PAISES))],
-            'municipio' => ['required_if:pais,CO', 'nullable', Rule::in(array_keys(Catalog::municipios()))],
-            'ciudad' => 'nullable|string|max:100',
-            'telefono' => 'nullable|string|max:30',
-            'email' => 'nullable|email|max:150',
-        ]);
-        $d['numero'] = preg_replace('/\D/', '', $d['numero']);
-        $d['dv'] = $d['tipo_documento'] === '31' ? Catalog::dv($d['numero']) : null;
-        $d['responsabilidades'] = $d['responsabilidades'] ?: 'R-99-PN';
-        if ($d['pais'] !== 'CO') {
-            $d['municipio'] = null;
-        }
-
-        return $d;
+        return Contact::validar($r->all(), $c);
     }
 
     public function store(Request $r)

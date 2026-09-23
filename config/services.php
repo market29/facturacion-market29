@@ -35,4 +35,17 @@ return [
         ],
     ],
 
+    'telegram' => [
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+        'secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        // Solo estos chats pueden usar el bot (ids separados por coma)
+        'chats' => array_values(array_filter(array_map('trim', explode(',', (string) env('TELEGRAM_ALLOWED_CHATS', ''))))),
+    ],
+
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5'),
+        'effort' => env('ANTHROPIC_EFFORT', 'medium'),
+    ],
+
 ];

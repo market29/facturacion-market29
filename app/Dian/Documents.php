@@ -15,12 +15,37 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 use ZipArchive;
 
 /** Ciclo de vida de un documento: numerar → XML → firmar → enviar → PDF/correo. */
 class Documents
 {
+    /** Reglas de validación de un documento: las usan el panel web y el bot de Telegram. */
+    public static function reglas(): array
+    {
+        return [
+            'tipo' => 'required|in:01,91,92,05,95',
+            'contact_id' => 'required|exists:contacts,id',
+            'forma_pago' => 'required|in:1,2',
+            'medio_pago' => 'required|string|max:3',
+            'moneda' => ['required', Rule::in(array_keys(Catalog::MONEDAS))],
+            'trm' => 'required_unless:moneda,COP|nullable|numeric|min:0.0001',
+            'vencimiento' => 'nullable|date',
+            'nota' => 'nullable|string|max:5000',
+            'referencia_id' => 'required_if:tipo,91,92,95|nullable|exists:documents,id',
+            'concepto' => 'required_if:tipo,91,92,95|nullable|string|max:1',
+            'lineas' => 'required|array|min:1',
+            'lineas.*.descripcion' => 'required|string|max:300',
+            'lineas.*.cantidad' => 'required|numeric|min:0.01',
+            'lineas.*.precio' => 'required|numeric|min:0',
+            'lineas.*.iva' => 'nullable|numeric|in:0,5,19',
+            'lineas.*.unidad' => 'nullable|string|max:4',
+            'lineas.*.codigo' => 'nullable|string|max:50',
+        ];
+    }
+
     public static function crear(array $d): Document
     {
         $amb = Dian::ambiente();
