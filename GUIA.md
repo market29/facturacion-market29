@@ -225,4 +225,4 @@ Usa Claude Opus 5. Cada factura conversada son unas pocas llamadas: del orden de
 - [x] Paso 6 — correo por Brevo configurado y probado (22-09-2026)
 - [ ] Paso 9 — respaldo programado
 - [x] Paso 11 — histórico de Xubio importado
-- [ ] Paso 13 — bot de Telegram: token de BotFather y llave de Anthropic en `insumos/telegram.txt`
+- [x] Paso 13 — bot @market29_facturacion_bot conectado y tu chat autorizado (23-09-2026)
