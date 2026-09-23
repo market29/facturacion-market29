@@ -103,7 +103,7 @@ Xubio factura con un prefijo que la DIAN ya asoció a su software; necesitas una
 
 1. MUISCA (https://muisca.dian.gov.co) → **Numeración de facturación → Solicitar autorización de numeración**. Tipo: **Factura electrónica de venta**. Prefijo sugerido: `M29`. Rango: `1` a `5000` (ajusta). Vigencia: 24 meses. Sale al día, sin costo, y te llega un PDF (guárdalo en `insumos/resolucion.pdf`).
 2. Si usarás documento soporte, en la misma pantalla pide otra numeración tipo **Documento soporte en adquisiciones efectuadas a no obligados a facturar**, prefijo `DS`.
-3. Vuelve al portal de facturación (https://catalogo-vpfe.dian.gov.co) → **Rangos de numeración → Asociar prefijos**: asocia la nueva resolución a tu software `MARKET29 Facturacion`. Ahí aparece la **clave técnica**.
+3. Vuelve al portal de **producción** (https://catalogo-vpfe.dian.gov.co) → **Configuración → Gestionar Asociación de Prefijos**: Proveedor–Software `MARKET29 Facturacion`, Prefijo `M29` → **Agregar**. La resolución puede tardar **hasta ~20 horas** en aparecer en ese desplegable (así fue el 22–23 de septiembre de 2026). **No** hay que inhabilitar ni desasociar el rango de Xubio (MK): conviven. No toques la ✖ de la fila de Xubio.
 4. En el sistema, `.env`: `DIAN_ENV=produccion` y reinicia `bin/dev`. Luego Configuración → **Resoluciones → Consultar rangos en DIAN** → en la fila de tu prefijo pulsa **Usar** → guarda (queda con número, rango, vigencia y clave técnica automáticamente).
 5. En Resoluciones crea también, en ambiente **Producción**: Nota crédito prefijo `NC`, Nota débito prefijo `ND`, y si aplica Documento soporte `DS` (con su resolución) y Nota de ajuste `NDS`. Las notas no necesitan resolución DIAN.
 
@@ -188,7 +188,7 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 - [x] Paso 2 — Software ID / PIN / Test Set ID instalados → checklist 5/5
 - [x] Paso 3 — empresa con datos del RUT (tomados del XML validado de Xubio)
 - [x] Paso 4 — set de pruebas **aceptado por la DIAN el 22-09-2026** (SETP990000000) → confirmar en el portal que "Software propio" figura habilitado
-- [ ] Paso 5 — resolución `M29` asociada, `DIAN_ENV=produccion`, resoluciones creadas
+- [x] Paso 5 — resolución M29 nº 18764115989641 (1–5.000, hasta 2028-09-22) asociada al software el 23-09-2026; servidor en **producción**; NC y ND creadas
 - [x] Paso 6 — correo por Brevo configurado y probado (22-09-2026)
 - [ ] Paso 9 — respaldo programado
 - [x] Paso 11 — histórico de Xubio importado
