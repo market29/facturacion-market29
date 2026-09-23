@@ -240,7 +240,7 @@ class Documents
         return $doc->adjuntoPath();
     }
 
-    /** Al cliente (con copia oculta al buzón propio y marca email_at) o, con $soloCopia, solo al buzón propio como archivo. */
+    /** Al cliente (marca email_at) o, con $soloCopia, al buzón propio como archivo: la única copia que recibe cada factura. */
     public static function email(Document $doc, bool $soloCopia = false): void
     {
         $copia = config('mail.copia');
@@ -251,9 +251,7 @@ class Documents
             return;
         }
         $to = $doc->contact->email ?: throw new RuntimeException('El contacto no tiene correo.');
-        $m = Mail::to($to);
-        $copia && $m->bcc($copia);
-        $m->send(new DocumentoMail($doc, $zip));
+        Mail::to($to)->send(new DocumentoMail($doc, $zip));
         $doc->update(['email_at' => now()]);
     }
 

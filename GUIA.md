@@ -113,7 +113,7 @@ Xubio factura con un prefijo que la DIAN ya asoció a su software; necesitas una
 
 ## Paso 6 · Correo a clientes (ya configurado)
 
-Los correos salen por el relé SMTP de **Brevo** como `hola@market29.dev` (credenciales en el `.env` del servidor). Además, **cada factura aceptada por la DIAN en producción llega automáticamente a hola@market29.dev** con su ZIP (XML + PDF) como archivo propio, y cuando se la envías a un cliente con *Enviar por correo*, hola@market29.dev va en copia oculta. Probado el 22-09-2026.
+Los correos salen por el relé SMTP de **Brevo** como `hola@market29.dev` (credenciales en el `.env` del servidor). Además, **cada factura aceptada por la DIAN en producción llega automáticamente a hola@market29.dev** con su ZIP (XML + PDF) como archivo propio, una sola copia por factura: al cliente le llega su correo aparte, sin copia oculta. Probado el 22-09-2026.
 
 ## Paso 7 · Uso diario
 
@@ -183,7 +183,7 @@ Solo cuando: (a) el portal diga **Habilitado** para tu software, (b) hayas emiti
 
 ## Paso 13 · Bot de Telegram con Claude (facturar escribiendo)
 
-Le escribes al bot en lenguaje natural ("factúrale a Henry 200 dólares por ajustes de gestorpro", "créame el cliente Tiendas Aura SAS, NIT 901234567, Bucaramanga, facturas@aura.co"). Claude busca o crea el cliente, consulta la TRM si es en dólares y te muestra un **resumen armado por el sistema** con dos botones. **Nada llega a la DIAN hasta que pulses "Emitir y enviar"**; entonces se firma, se envía a la DIAN, se le manda por correo al cliente (copia a hola@market29.dev) y el bot te devuelve el PDF.
+Le escribes al bot en lenguaje natural ("factúrale a Henry 200 dólares por ajustes de gestorpro", "créame el cliente Tiendas Aura SAS, NIT 901234567, Bucaramanga, facturas@aura.co"). Claude busca o crea el cliente, consulta la TRM si es en dólares y te muestra un **resumen armado por el sistema** con dos botones. **Nada llega a la DIAN hasta que pulses "Emitir y enviar"**; entonces se firma, se envía a la DIAN, se le manda por correo al cliente (y tu copia de archivo llega a hola@market29.dev) y el bot te devuelve el PDF.
 
 Solo tu chat puede usarlo: cualquier otra persona que encuentre el bot solo recibe "Este bot es privado".
 

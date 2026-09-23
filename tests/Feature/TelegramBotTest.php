@@ -234,7 +234,7 @@ class TelegramBotTest extends TestCase
         $doc = Document::sole();
         $this->assertSame(['aceptado', 'USD', 4000.0, 800000.0, 200.0], [$doc->estado, $doc->moneda, $doc->trm, $doc->total, $doc->total_moneda]);
         $this->assertSame('Henry Díaz Aguilera', $doc->contact->nombre);
-        Mail::assertSent(DocumentoMail::class, fn ($m) => $m->hasTo('henry@example.com') && $m->hasBcc('hola@market29.dev'));
+        Mail::assertSent(DocumentoMail::class, fn ($m) => $m->hasTo('henry@example.com') && ! $m->hasBcc('hola@market29.dev')); // la copia a hola@ es solo la de archivo
         $this->assertCount(1, $this->enviados('sendDocument'));
         $this->assertTrue(collect($this->enviados('sendMessage'))->contains(fn ($x) => str_contains($x['text'], "{$doc->numero_completo} aceptada por la DIAN") && str_contains($x['text'], 'enviada a henry@example.com')));
 
