@@ -152,6 +152,11 @@ class Documents
         $nombre = $doc->archivo('zip', 'z');
 
         $r = $doc->ambiente === 'produccion' ? Dian::enviarSync($nombre, $b64) : Dian::enviarSet($nombre, $b64);
+        // Reintento de algo que la DIAN ya recibió (p. ej. se cortó la espera de su respuesta): el veredicto y el ApplicationResponse se piden por CUFE
+        if (str_contains(strtolower($r['mensaje'].' '.implode(' ', $r['errores'])), 'procesado anteriormente')) {
+            $estado = Dian::estado($doc->cufe);
+            $r = $estado['codigo'] === '66' ? $r : $estado; // 66: no lo encuentra por CUFE; queda la respuesta del envío
+        }
         self::aplicar($doc, $r);
 
         return $r;

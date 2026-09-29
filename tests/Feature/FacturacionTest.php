@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Dian\Dian;
 use App\Dian\Documents;
 use App\Models\Contact;
 use App\Models\Document;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -118,5 +120,27 @@ class FacturacionTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('No hay prefijo/resolución');
         Documents::crear(['tipo' => '01', 'contact_id' => $this->contacto->id, 'lineas' => [['descripcion' => 'X', 'cantidad' => 1, 'precio' => 1]]]);
+    }
+
+    public function test_reintento_de_algo_que_la_dian_ya_tenia_trae_su_veredicto_y_la_respuesta_por_cufe(): void
+    {
+        Mail::fake();
+        $doc = Documents::crear(['tipo' => '01', 'contact_id' => $this->contacto->id, 'lineas' => [['descripcion' => 'X', 'cantidad' => 1, 'precio' => 100000]]]);
+        config(['dian.test_set_id' => 'set-de-prueba']);
+        $llamadas = [];
+        Dian::$falso = function ($t) use (&$llamadas) {
+            $llamadas[] = class_basename($t).(class_basename($t) === 'GetStatus' ? ":$t->trackId" : '');
+
+            return class_basename($t) === 'GetStatus'
+                ? '<Envelope><Body><R><IsValid>true</IsValid><StatusCode>00</StatusCode><StatusDescription>Procesado Correctamente.</StatusDescription><XmlBase64Bytes>'.base64_encode('<ApplicationResponse/>').'</XmlBase64Bytes></R></Body></Envelope>'
+                : '<Envelope><Body><R><ErrorMessage><string>Regla: 90, Rechazo: Documento procesado anteriormente.</string></ErrorMessage><IsValid>false</IsValid><StatusCode>99</StatusCode></R></Body></Envelope>';
+        };
+        $this->beforeApplicationDestroyed(fn () => Dian::$falso = null);
+
+        Documents::enviar($doc);
+
+        $this->assertSame(['SendTestSetAsync', "GetStatus:$doc->cufe"], $llamadas);
+        $this->assertSame(['aceptado', '00', true], [$doc->estado, $doc->dian_estado, $doc->tiene_respuesta]);
+        $this->assertSame('<ApplicationResponse/>', file_get_contents($doc->respuestaPath()));
     }
 }

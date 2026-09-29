@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Recibe los updates de Telegram. Solo el botón "Emitir y enviar" del borrador vigente crea y envía facturas a la DIAN.
+ * Recibe los updates de Telegram. Solo el botón "Emitir y enviar" del borrador vigente crea facturas; "Reintentar envío" reenvía una ya firmada.
  */
 class Bot
 {
@@ -34,7 +34,7 @@ class Bot
         }
         $chat = (string) $msg['chat']['id'];
         if (! self::autorizado($chat, $msg['chat']['type'] ?? '')) {
-            Log::warning("Telegram: chat no autorizado $chat (".($msg['chat']['type'] ?? '?').")");
+            Log::warning("Telegram: chat no autorizado $chat (".($msg['chat']['type'] ?? '?').')');
             if (($msg['chat']['type'] ?? '') === 'private') {
                 Telegram::enviar($chat, "Este bot es privado.\nTu chat id es <code>$chat</code>.");
             }
@@ -169,6 +169,12 @@ class Bot
         [$accion, $id] = array_pad(explode(':', (string) ($cb['data'] ?? ''), 2), 2, '');
         Telegram::quitarBotones($chat, (int) ($cb['message']['message_id'] ?? 0));
 
+        if ($accion === 'reenviar') {
+            $this->reenviar($chat, (int) $id);
+
+            return;
+        }
+
         $borrador = Cache::get("tg:borrador:$id");
         $vigente = (Cache::get("tg:activo:$chat")['id'] ?? null) === $id;
         if (! $borrador || ! $vigente || $borrador['chat'] !== $chat) {
@@ -211,13 +217,44 @@ class Bot
             return;
         }
         $this->anularActivo($chat);
+        $this->enviarYAvisar($chat, $doc);
+    }
+
+    /** Reintento de una factura que quedó firmada sin llegar a la DIAN: la misma, sin crear otra. */
+    private function reenviar(string $chat, int $docId): void
+    {
+        $doc = Document::find($docId);
+        if (! $doc || $doc->estado !== 'firmado') {
+            Telegram::enviar($chat, 'Esa factura ya no está pendiente de envío'.($doc ? " (está «{$doc->estado}»)." : '.'));
+
+            return;
+        }
+        $candado = Cache::lock("tg:reenviar:$docId", 300);
+        if (! $candado->get()) {
+            Telegram::enviar($chat, "Ya estoy reenviando {$doc->numero_completo}.");
+
+            return;
+        }
+        try {
+            Telegram::enviar($chat, "Reenviando {$doc->numero_completo} a la DIAN…");
+            $this->enviarYAvisar($chat, $doc);
+        } finally {
+            $candado->release();
+        }
+    }
+
+    private function enviarYAvisar(string $chat, Document $doc): void
+    {
+        $e = fn ($s) => Telegram::e(mb_substr((string) $s, 0, 1500));
         $link = rtrim(config('app.url'), '/').'/documentos/'.$doc->id;
 
         try {
             $this->enviarDian($doc);
         } catch (\Throwable $ex) {
             Log::error("Telegram: envío DIAN de {$doc->numero_completo}: ".$ex->getMessage());
-            Telegram::enviar($chat, "<b>{$doc->numero_completo}</b> quedó firmada pero no se pudo enviar a la DIAN: ".$e($ex->getMessage())."\nReintenta desde el panel: $link");
+            Telegram::enviar($chat, "<b>{$doc->numero_completo}</b> quedó firmada pero no se pudo enviar a la DIAN: ".$e($ex->getMessage())
+                ."\nNo se creó otra factura: cuando la DIAN responda, reintenta con el botón.",
+                [[['text' => 'Reintentar envío', 'callback_data' => "reenviar:{$doc->id}"]]]);
 
             return;
         }

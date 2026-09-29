@@ -84,6 +84,9 @@ class TelegramBotTest extends TestCase
 
             protected function enviarDian(Document $doc): void
             {
+                if ($this->estado === 'error') {
+                    throw new \RuntimeException('Error 504: Gateway Timeout.');
+                }
                 file_put_contents($doc->respuestaPath(), '<ApplicationResponse><cbc:IssueDate>2026-09-23</cbc:IssueDate><cbc:IssueTime>10:00:00-05:00</cbc:IssueTime></ApplicationResponse>');
                 $doc->update(['estado' => $this->estado, 'dian_estado' => $this->estado === 'aceptado' ? '00' : '99',
                     'dian_mensaje' => $this->estado === 'aceptado' ? 'Procesado Correctamente.' : 'Documento con errores en campos mandatorios.',
@@ -241,6 +244,35 @@ class TelegramBotTest extends TestCase
         // El mismo botón otra vez: no se emite de nuevo
         $this->webhook(self::boton("emitir:$id", 52));
         $this->assertSame(1, Document::count());
+    }
+
+    public function test_si_la_dian_no_responde_la_misma_factura_se_reenvia_con_el_boton(): void
+    {
+        $this->certificadoDePrueba();
+        Mail::fake();
+        $id = $this->prepararFacturaHenry(55);
+        $this->dianResponde('error');
+
+        $this->webhook(self::boton("emitir:$id", 56));
+
+        $doc = Document::sole();
+        $this->assertSame('firmado', $doc->estado);
+        Mail::assertNothingSent();
+        $aviso = collect($this->enviados('sendMessage'))->last();
+        $this->assertStringContainsString('504', $aviso['text']);
+        $this->assertSame("reenviar:$doc->id", $aviso['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+
+        $this->dianResponde('aceptado');
+        $this->webhook(self::boton("reenviar:$doc->id", 57));
+
+        $this->assertSame(['aceptado', 1], [$doc->fresh()->estado, Document::count()]);
+        Mail::assertSent(DocumentoMail::class, fn ($m) => $m->hasTo('henry@example.com'));
+        $this->assertCount(1, $this->enviados('sendDocument'));
+
+        // Ya aceptada: el botón viejo no reenvía nada
+        $this->webhook(self::boton("reenviar:$doc->id", 58));
+        $this->assertStringContainsString('ya no está pendiente', collect($this->enviados('sendMessage'))->last()['text']);
+        Mail::assertSentCount(1);
     }
 
     public function test_rechazo_de_la_dian_se_informa_y_no_se_envia_correo(): void

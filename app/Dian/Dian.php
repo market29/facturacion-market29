@@ -4,6 +4,7 @@ namespace App\Dian;
 
 use App\Models\Company;
 use Lopezsoft\UBL21dian\Templates\SOAP\GetNumberingRange;
+use Lopezsoft\UBL21dian\Templates\SOAP\GetStatus;
 use Lopezsoft\UBL21dian\Templates\SOAP\GetStatusZip;
 use Lopezsoft\UBL21dian\Templates\SOAP\SendBillSync;
 use Lopezsoft\UBL21dian\Templates\SOAP\SendTestSetAsync;
@@ -96,9 +97,15 @@ class Dian
         return $t;
     }
 
+    /** Pruebas: responde en lugar de la DIAN (recibe la plantilla SOAP, devuelve el sobre de respuesta). */
+    public static ?\Closure $falso = null;
+
     /** Ejecuta la llamada SOAP y convierte los faults de la DIAN en mensajes legibles. */
     private static function llamar($template): string
     {
+        if (self::$falso) {
+            return (self::$falso)($template);
+        }
         try {
             return $template->signToSend()->getResponse();
         } catch (\Throwable $e) {
@@ -134,6 +141,15 @@ class Dian
     {
         $t = self::soap(GetStatusZip::class);
         $t->trackId = $trackId;
+
+        return self::parse(self::llamar($t));
+    }
+
+    /** Lo que la DIAN tiene de un documento, por su CUFE/CUDE (veredicto y ApplicationResponse). */
+    public static function estado(string $clave): array
+    {
+        $t = self::soap(GetStatus::class);
+        $t->trackId = $clave;
 
         return self::parse(self::llamar($t));
     }
