@@ -41,7 +41,7 @@ class Documents
             'lineas.*.cantidad' => 'required|numeric|min:0.01',
             'lineas.*.precio' => 'required|numeric|min:0',
             'lineas.*.iva' => 'nullable|numeric|in:0,5,19',
-            'lineas.*.unidad' => 'nullable|string|max:4',
+            'lineas.*.unidad' => ['nullable', Rule::in(array_keys(Catalog::UNIDADES))], // solo códigos de la lista 13.3.6 de la DIAN (FAV05)
             'lineas.*.codigo' => 'nullable|string|max:50',
         ];
     }
@@ -133,9 +133,40 @@ class Documents
     /** Genera el XML, lo firma y guarda CUFE/QR. Repetible (re-firmar tras corregir datos). */
     public static function firmar(Document $doc): void
     {
+        // FAD09e: la fecha de emisión debe ser la de la firma, así que re-firmar otro día cambia fecha y CUFE
+        if (! $doc->fecha->isToday()) {
+            if ($doc->estado === 'firmado' && is_file($doc->zipPath())) {
+                throw new RuntimeException("{$doc->numero_completo} ya se intentó enviar sin respuesta: reenvíala tal cual para saber si la DIAN la tiene antes de regenerarla.");
+            }
+            if ($doc->moneda !== 'COP') {
+                throw new RuntimeException("La tasa de cambio de {$doc->numero_completo} es del {$doc->fecha->toDateString()}: descártala y emítela de nuevo con la de hoy.");
+            }
+            $doc->fill(['fecha' => now()->toDateString(), 'hora' => now()->format('H:i:sP')]); // se guarda con el CUFE, si la firma sale bien
+        }
         [$xml, $uuid, $qr] = Dian::firmar(self::xml($doc), $doc->tipo, $doc->resolution->clave_tecnica);
         file_put_contents($doc->xmlPath(), $xml);
         $doc->update(['cufe' => $uuid, 'qr' => $qr, 'estado' => 'firmado', 'track_id' => null, 'dian_estado' => null, 'dian_mensaje' => null, 'dian_errores' => null, 'tiene_respuesta' => false]);
+    }
+
+    /** Borra un documento que la DIAN no validó (no consumió el número); si era el último emitido, libera el consecutivo. */
+    public static function eliminar(Document $doc): void
+    {
+        if (! in_array($doc->estado, ['firmado', 'rechazado']) || $doc->origen === 'xubio') {
+            throw new RuntimeException('Solo se pueden eliminar documentos que la DIAN no ha aceptado.');
+        }
+        if ($doc->notas()->exists()) {
+            throw new RuntimeException('Tiene notas asociadas.');
+        }
+        DB::transaction(function () use ($doc) {
+            $res = $doc->resolution;
+            if ($res && $res->consecutivo - 1 == $doc->numero) {
+                $res->decrement('consecutivo');
+            }
+            foreach ([$doc->xmlPath(), $doc->zipPath(), $doc->respuestaPath(), $doc->adjuntoPath()] as $f) {
+                is_file($f) && unlink($f);
+            }
+            $doc->delete();
+        });
     }
 
     /** Empaqueta en ZIP y envía: set de pruebas (habilitación) o SendBillSync (producción). */
@@ -153,10 +184,7 @@ class Documents
 
         $r = $doc->ambiente === 'produccion' ? Dian::enviarSync($nombre, $b64) : Dian::enviarSet($nombre, $b64);
         // Reintento de algo que la DIAN ya recibió (p. ej. se cortó la espera de su respuesta): el veredicto y el ApplicationResponse se piden por CUFE
-        if (str_contains(strtolower($r['mensaje'].' '.implode(' ', $r['errores'])), 'procesado anteriormente')) {
-            $estado = Dian::estado($doc->cufe);
-            $r = $estado['codigo'] === '66' ? $r : $estado; // 66: no lo encuentra por CUFE; queda la respuesta del envío
-        }
+        $r = self::veredicto($doc, $r);
         self::aplicar($doc, $r);
 
         return $r;
@@ -168,10 +196,24 @@ class Documents
         if (! $doc->track_id) {
             throw new RuntimeException('El documento no tiene track_id (aún no se ha enviado).');
         }
-        $r = Dian::estadoZip($doc->track_id);
+        $r = self::veredicto($doc, Dian::estadoZip($doc->track_id));
         self::aplicar($doc, $r);
 
         return $r;
+    }
+
+    /** Regla 90 ("procesado anteriormente") va por número: el veredicto real se pide por CUFE; si no es válido, la DIAN tiene otra versión. */
+    private static function veredicto(Document $doc, array $r): array
+    {
+        if (! str_contains(strtolower($r['mensaje'].' '.implode(' ', $r['errores'])), 'procesado anteriormente')) {
+            return $r;
+        }
+        $estado = Dian::estado($doc->cufe);
+        if (! $estado['valido']) {
+            throw new YaProcesada("La DIAN ya procesó el número {$doc->numero_completo}, pero no con este CUFE. No la reenvíes: revisa en el portal de la DIAN cuál versión quedó.");
+        }
+
+        return $estado;
     }
 
     private static function aplicar(Document $doc, array $r): void

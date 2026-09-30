@@ -9,7 +9,6 @@ use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Product;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class DocumentController extends Controller
@@ -94,8 +93,8 @@ class DocumentController extends Controller
     /** Regenera y firma el XML (tras corregir datos de empresa/contacto) sin cambiar el número. */
     public function refirmar(Document $document)
     {
-        if ($document->estado === 'aceptado' || $document->origen === 'xubio') {
-            return back()->with('error', 'Un documento aceptado o importado no se puede regenerar.');
+        if (in_array($document->estado, ['aceptado', 'enviado']) || $document->origen === 'xubio') {
+            return back()->with('error', 'Un documento aceptado, en validación o importado no se puede regenerar.');
         }
         try {
             Documents::firmar($document);
@@ -132,22 +131,11 @@ class DocumentController extends Controller
 
     public function destroy(Document $document)
     {
-        if (! in_array($document->estado, ['firmado', 'rechazado']) || $document->origen === 'xubio') {
-            return back()->with('error', 'Solo se pueden eliminar documentos que la DIAN no ha aceptado.');
+        try {
+            Documents::eliminar($document);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
         }
-        if ($document->notas()->exists()) {
-            return back()->with('error', 'Tiene notas asociadas.');
-        }
-        DB::transaction(function () use ($document) {
-            $res = $document->resolution;
-            if ($res && $res->consecutivo - 1 == $document->numero) {
-                $res->decrement('consecutivo'); // libera el número si era el último emitido
-            }
-            foreach ([$document->xmlPath(), $document->zipPath(), $document->respuestaPath(), $document->adjuntoPath()] as $f) {
-                is_file($f) && unlink($f);
-            }
-            $document->delete();
-        });
 
         return to_route('documentos.index')->with('ok', 'Documento eliminado.');
     }

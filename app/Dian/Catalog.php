@@ -43,8 +43,9 @@ class Catalog
 
     const MONEDAS = ['COP' => 'Peso colombiano', 'USD' => 'Dólar estadounidense', 'EUR' => 'Euro', 'GBP' => 'Libra esterlina', 'MXN' => 'Peso mexicano', 'CLP' => 'Peso chileno', 'PEN' => 'Sol peruano', 'ARS' => 'Peso argentino', 'BRL' => 'Real brasileño', 'CAD' => 'Dólar canadiense'];
 
+    /** Solo códigos de la lista 13.3.6 de la DIAN, que no es la UN/ECE tal cual: su «mes» es LUN (MON y E48 no existen → FAV05). */
     const UNIDADES = [
-        '94' => 'Unidad', 'E48' => 'Unidad de servicio', 'HUR' => 'Hora', 'DAY' => 'Día', 'MON' => 'Mes',
+        '94' => 'Unidad', 'HUR' => 'Hora', 'DAY' => 'Día', 'LUN' => 'Mes',
         'KGM' => 'Kilogramo', 'MTR' => 'Metro', 'LTR' => 'Litro',
     ];
 

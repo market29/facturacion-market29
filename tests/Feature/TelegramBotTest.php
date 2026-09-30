@@ -284,9 +284,21 @@ class TelegramBotTest extends TestCase
 
         $this->webhook(self::boton("emitir:$id", 61));
 
-        $this->assertSame('rechazado', Document::sole()->estado);
+        $doc = Document::sole();
+        $this->assertSame('rechazado', $doc->estado);
         Mail::assertNothingSent();
-        $this->assertTrue(collect($this->enviados('sendMessage'))->contains(fn ($x) => str_contains($x['text'], '<b>rechazó</b>') && str_contains($x['text'], 'FAK61')));
+        $aviso = collect($this->enviados('sendMessage'))->last();
+        $this->assertStringContainsString('<b>rechazó</b>', $aviso['text']);
+        $this->assertStringContainsString('FAK61', $aviso['text']);
+        $this->assertSame("descartar:$doc->id", $aviso['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+
+        // Descartar la borra y libera el número para pedirla de nuevo corregida
+        $consecutivo = $doc->resolution->consecutivo;
+        $this->webhook(self::boton("descartar:$doc->id", 62));
+        $this->assertSame(0, Document::count());
+        $this->assertSame($consecutivo - 1, $doc->resolution->fresh()->consecutivo);
+        $this->webhook(self::boton("descartar:$doc->id", 63));
+        $this->assertStringContainsString('ya no se puede descartar', collect($this->enviados('sendMessage'))->last()['text']);
     }
 
     public function test_al_corregir_solo_el_borrador_nuevo_se_puede_emitir(): void

@@ -5,6 +5,7 @@ namespace App\Telegram;
 use App\Dian\Catalog;
 use App\Dian\Dian;
 use App\Dian\Documents;
+use App\Dian\YaProcesada;
 use App\Models\Contact;
 use App\Models\Document;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Recibe los updates de Telegram. Solo el botón "Emitir y enviar" del borrador vigente crea facturas; "Reintentar envío" reenvía una ya firmada.
+ * Recibe los updates de Telegram. Solo el botón "Emitir y enviar" del borrador vigente crea facturas; "Reintentar envío" reenvía una ya firmada y "Descartar" borra una rechazada.
  */
 class Bot
 {
@@ -174,6 +175,11 @@ class Bot
 
             return;
         }
+        if ($accion === 'descartar') {
+            $this->descartar($chat, (int) $id);
+
+            return;
+        }
 
         $borrador = Cache::get("tg:borrador:$id");
         $vigente = (Cache::get("tg:activo:$chat")['id'] ?? null) === $id;
@@ -243,6 +249,26 @@ class Bot
         }
     }
 
+    /** Borra una factura rechazada para volver a pedirla corregida (si era la última, el número se reutiliza). */
+    private function descartar(string $chat, int $docId): void
+    {
+        $doc = Document::find($docId);
+        if (! $doc || $doc->estado !== 'rechazado') {
+            Telegram::enviar($chat, 'Esa factura ya no se puede descartar'.($doc ? " (está «{$doc->estado}»)." : '.'));
+
+            return;
+        }
+        $numero = $doc->numero_completo;
+        try {
+            Documents::eliminar($doc);
+        } catch (\Throwable $ex) {
+            Telegram::enviar($chat, 'No pude descartarla: '.Telegram::e($ex->getMessage()));
+
+            return;
+        }
+        Telegram::enviar($chat, "$numero descartada. Pídemela de nuevo con la corrección.");
+    }
+
     private function enviarYAvisar(string $chat, Document $doc): void
     {
         $e = fn ($s) => Telegram::e(mb_substr((string) $s, 0, 1500));
@@ -250,6 +276,11 @@ class Bot
 
         try {
             $this->enviarDian($doc);
+        } catch (YaProcesada $ex) {
+            Log::error("Telegram: envío DIAN de {$doc->numero_completo}: ".$ex->getMessage());
+            Telegram::enviar($chat, "<b>{$doc->numero_completo}</b>: ".$e($ex->getMessage())."\n$link");
+
+            return;
         } catch (\Throwable $ex) {
             Log::error("Telegram: envío DIAN de {$doc->numero_completo}: ".$ex->getMessage());
             Telegram::enviar($chat, "<b>{$doc->numero_completo}</b> quedó firmada pero no se pudo enviar a la DIAN: ".$e($ex->getMessage())
@@ -261,7 +292,9 @@ class Bot
         $doc->refresh();
 
         if ($doc->estado === 'rechazado') {
-            Telegram::enviar($chat, "La DIAN <b>rechazó</b> {$doc->numero_completo}:\n".$e($doc->dian_mensaje)."\n".$e(implode("\n", $doc->dian_errores ?? []))."\n\nCorrígela desde el panel: $link");
+            Telegram::enviar($chat, "La DIAN <b>rechazó</b> {$doc->numero_completo}:\n".$e($doc->dian_mensaje)."\n".$e(implode("\n", $doc->dian_errores ?? []))
+                ."\n\nComo la DIAN no la validó, no cuenta: descártala y pídemela de nuevo corregida.",
+                [[['text' => 'Descartar', 'callback_data' => "descartar:{$doc->id}"]]]);
 
             return;
         }

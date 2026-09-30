@@ -105,7 +105,7 @@ export default function Show({ documento: d, catalogo }: Props) {
                         </Link>
                     )}
                     <span className="grow" />
-                    {d.estado !== 'aceptado' && !importado && (
+                    {!['aceptado', 'enviado'].includes(d.estado) && !importado && (
                         <button
                             onClick={() => accion('documentos.refirmar')}
                             className="text-muted-foreground px-2 text-sm underline-offset-4 hover:underline"

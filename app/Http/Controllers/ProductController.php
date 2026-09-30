@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Dian\Catalog;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -24,7 +25,7 @@ class ProductController extends Controller
             'nombre' => 'required|string|max:300',
             'precio' => 'required|numeric|min:0',
             'iva' => 'nullable|numeric|in:0,5,19',
-            'unidad' => 'required|string|max:4',
+            'unidad' => ['required', Rule::in(array_keys(Catalog::UNIDADES))],
         ]);
     }
 

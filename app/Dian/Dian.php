@@ -210,7 +210,7 @@ class Dian
         return [
             'track_id' => $track,
             'codigo' => $codigo,
-            'valido' => ($r && (string) $r->IsValid === 'true') || str_contains(strtolower($mensaje.implode(' ', $errores)), 'procesado anteriormente'),
+            'valido' => $r && (string) $r->IsValid === 'true',
             'mensaje' => $mensaje,
             'errores' => array_values(array_unique(array_filter($errores))),
             'cufe' => $r ? (string) $r->XmlDocumentKey : '',

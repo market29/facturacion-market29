@@ -390,7 +390,7 @@ TXT;
                                     'descripcion' => ['type' => 'string'],
                                     'cantidad' => ['type' => 'number'],
                                     'precio' => ['type' => 'number', 'description' => 'Precio unitario en la moneda de la factura'],
-                                    'unidad' => ['type' => 'string', 'enum' => array_map('strval', array_keys(Catalog::UNIDADES)), 'description' => '94 unidad (por defecto), HUR hora, MON mes, DAY día'],
+                                    'unidad' => ['type' => 'string', 'enum' => array_map('strval', array_keys(Catalog::UNIDADES)), 'description' => 'Por defecto 94. '.collect(Catalog::UNIDADES)->map(fn ($n, $c) => "$c $n")->implode(', ')],
                                     'codigo' => ['type' => 'string'],
                                 ],
                                 'required' => ['descripcion', 'cantidad', 'precio'],
