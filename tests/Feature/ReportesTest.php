@@ -1,0 +1,114 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\Contact;
+use App\Models\Document;
+use App\Models\User;
+use App\Reportes\Planilla;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use RuntimeException;
+use Tests\TestCase;
+
+/** Reporte mensual y planilla PILA del independiente por cuenta propia (valores de control verificados a mano). */
+class ReportesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_aportes_con_y_sin_presuncion_de_costos_minimo_maximo_y_solidaridad(): void
+    {
+        $c = fn (float $bruto, bool $presuncion) => Planilla::calcular($bruto, '2026-10', $presuncion);
+        $ver = fn (array $r) => [$r['ibc'], $r['salud'], $r['pension'], $r['fsp'], $r['arl']];
+
+        $this->assertSame([1750905, 218900, 280200, 0, 9200], $ver($c(5_000_000, true))); // 40 % del neto < 1 SMMLV → IBC mínimo
+        $this->assertSame([3106400, 388300, 497100, 0, 16300], $ver($c(20_000_000, true)));
+        $this->assertSame([8000000, 1000000, 1280000, 80000, 41800], $ver($c(20_000_000, false))); // ≥ 4 SMMLV → 1 % solidaridad
+        $this->assertSame([9319200, 1164900, 1491100, 93200, 48700], $ver($c(60_000_000, true)));
+        $this->assertSame(1164900 + 1491100 + 93200, $c(60_000_000, true)['total']); // ARL y caja no suman: son voluntarias
+
+        $max = $c(500_000_000, false);
+        $this->assertSame([25 * 1750905, 0.02], [$max['ibc'], $max['fsp_tasa']]);
+
+        $bajo = $c(4_000_000, true); // neto 1.553.200 < 1 SMMLV: no obligado
+        $this->assertSame([false, 1750905], [$bajo['obligado'], $bajo['ibc']]);
+        $this->assertTrue($c(4_000_000, false)['obligado']);
+    }
+
+    public function test_sin_salario_minimo_del_anio_o_con_la_reforma_pensional_no_calcula_a_ciegas(): void
+    {
+        foreach (['2027-01' => 'salario mínimo', '2027-04' => 'reforma pensional'] as $periodo => $motivo) {
+            try {
+                Planilla::calcular(1, $periodo, true);
+                $this->fail($periodo);
+            } catch (RuntimeException $e) {
+                $this->assertStringContainsString($motivo, $e->getMessage());
+            }
+        }
+    }
+
+    public function test_vencimiento_mes_vencido_por_ultimos_digitos_y_festivos(): void
+    {
+        $this->assertSame([
+            '2026-01-01', '2026-01-12', '2026-03-23', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-18', '2026-06-08', '2026-06-15',
+            '2026-06-29', '2026-07-20', '2026-08-07', '2026-08-17', '2026-10-12', '2026-11-02', '2026-11-16', '2026-12-08', '2026-12-25',
+        ], collect(Planilla::festivos(2026))->sort()->values()->all());
+
+        $this->assertSame('2026-11-17', Planilla::vencimiento('2026-10', '1098675163')->toDateString()); // 63 → 10.º hábil
+        $this->assertSame('2026-11-04', Planilla::vencimiento('2026-10', '1000000000')->toDateString()); // 00 → 2.º hábil (el 2 es festivo)
+        $this->assertSame('2026-12-23', Planilla::vencimiento('2026-11', '99')->toDateString()); // 99 → 16.º hábil (el 8 es festivo)
+    }
+
+    public function test_reporte_del_mes_cerrado_suma_lo_aceptado_resta_notas_credito_y_calcula_la_planilla(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->travelTo('2026-11-05 10:00');
+        Company::get()->update(['nit' => '1098675163']); // termina en 63: décimo día hábil
+        $co = Contact::create(['tipo_documento' => '13', 'numero' => '91000001', 'nombre' => 'Cliente Colombia', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CO', 'municipio' => '68276']);
+        $cl = Contact::create(['tipo_documento' => '42', 'numero' => 'X1', 'nombre' => 'Cliente Chile', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CL']);
+        $n = 0;
+        $doc = function (string $fecha, $contacto, float $total, array $extra = []) use (&$n) {
+            $n++;
+
+            return Document::create([
+                'tipo' => '01', 'ambiente' => 'produccion', 'estado' => 'aceptado', 'prefijo' => 'T', 'numero' => $n, 'numero_completo' => "T$n",
+                'fecha' => $fecha, 'hora' => '10:00:00-05:00', 'contact_id' => $contacto->id, 'lineas' => [],
+                'subtotal' => $total, 'base' => 0, 'iva' => 0, 'total' => $total, ...$extra,
+            ]);
+        };
+        $doc('2026-10-02', $co, 1_000_000);
+        $fac = $doc('2026-10-15', $cl, 12_000_000, ['moneda' => 'USD', 'trm' => 4000, 'total_moneda' => 3000]);
+        $doc('2026-10-20', $cl, 2_000_000, ['tipo' => '91', 'referencia_id' => $fac->id, 'moneda' => 'USD', 'trm' => 4000, 'total_moneda' => 500]);
+        $doc('2026-10-31', $cl, 5_000_000, ['estado' => 'rechazado']);
+        $doc('2026-10-10', $co, 7_000_000, ['ambiente' => 'habilitacion']);
+        $doc('2026-11-01', $co, 3_000_000);
+        $doc('2026-03-10', $co, 50_000_000, ['origen' => 'xubio']); // acumulado del año
+
+        $this->actingAs(User::factory()->create());
+        $this->get('/reportes')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->component('reportes/index')
+            ->where('mes', '2026-10') // por defecto, el último mes cerrado
+            ->where('meses', ['2026-10', '2026-11'])
+            ->where('cerrado', true)
+            ->where('ingresos.total', 11_000_000)
+            ->where('ingresos.exterior', 10_000_000)
+            ->where('ingresos.colombia', 1_000_000)
+            ->where('ingresos.por_moneda.USD', 2500)
+            ->has('documentos', 3)
+            ->where('planilla.periodo_pago', '2026-11')
+            ->where('planilla.vence', '2026-11-17')
+            ->where('planilla.presuncion.ibc', 1750905) // 11 M × 38,83 % × 40 % < 1 SMMLV
+            ->where('planilla.sin_costos.ibc', 4400000)
+            ->where('planilla.sin_costos.total', 550000 + 704000)
+            ->where('anual.total', 61_000_000)
+            ->where('anual.tope_iva', 3500 * 52374)
+            ->where('anual.aportes', 218900 + 280200)
+            ->where('anual.exenta_25', 15_125_225) // 25 % de (61.000.000 − 499.100)
+        );
+
+        $this->get('/reportes?mes=2026-11')->assertInertia(fn (Assert $p) => $p->where('mes', '2026-11')->where('cerrado', false)->where('ingresos.total', 3_000_000));
+        $this->get('/reportes?mes=2026-09')->assertInertia(fn (Assert $p) => $p->where('mes', '2026-10')); // antes de octubre no hay reporte
+    }
+}

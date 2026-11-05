@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DianController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\ResolutionController;
 use App\Http\Controllers\TrmController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,7 @@ Route::redirect('/', '/dashboard')->name('home');
 Route::middleware('auth')->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('trm', TrmController::class)->name('trm');
+    Route::get('reportes', ReporteController::class)->name('reportes');
 
     Route::resource('documentos', DocumentController::class)->only(['index', 'create', 'store', 'show', 'destroy'])->parameters(['documentos' => 'document']);
     Route::post('documentos/{document}/enviar', [DocumentController::class, 'enviar'])->name('documentos.enviar');
