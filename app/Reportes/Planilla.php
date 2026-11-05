@@ -73,10 +73,16 @@ class Planilla
     public static function vencimiento(string $periodo, string $documento): CarbonImmutable
     {
         $digitos = (int) substr($documento, -2);
-        $dia = collect(self::DIA_HABIL)->first(fn ($n, $hasta) => $digitos <= $hasta);
-        $festivos = self::festivos(CarbonImmutable::parse("$periodo-01")->addMonth()->year);
-        for ($d = CarbonImmutable::parse("$periodo-01")->addMonth(), $habiles = 0; ; $d = $d->addDay()) {
-            if ($d->isWeekday() && ! in_array($d->toDateString(), $festivos, true) && ++$habiles === $dia) {
+
+        return self::diaHabil(CarbonImmutable::parse("$periodo-01")->addMonth(), collect(self::DIA_HABIL)->first(fn ($n, $hasta) => $digitos <= $hasta));
+    }
+
+    /** El n-ésimo día hábil (lunes a viernes, sin festivos) del mes de $d. */
+    public static function diaHabil(CarbonImmutable $d, int $n): CarbonImmutable
+    {
+        $festivos = self::festivos($d->year);
+        for ($d = $d->startOfMonth(), $habiles = 0; ; $d = $d->addDay()) {
+            if ($d->isWeekday() && ! in_array($d->toDateString(), $festivos, true) && ++$habiles === $n) {
                 return $d;
             }
         }

@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Reportes\Planilla;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use RuntimeException;
 use Tests\TestCase;
@@ -110,5 +112,39 @@ class ReportesTest extends TestCase
 
         $this->get('/reportes?mes=2026-11')->assertInertia(fn (Assert $p) => $p->where('mes', '2026-11')->where('cerrado', false)->where('ingresos.total', 3_000_000));
         $this->get('/reportes?mes=2026-09')->assertInertia(fn (Assert $p) => $p->where('mes', '2026-10')); // antes de octubre no hay reporte
+    }
+
+    public function test_aviso_por_telegram_el_primer_dia_habil_una_sola_vez_y_reintenta_si_falla(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        Company::get()->update(['nit' => '1098675163']);
+        config(['services.telegram' => ['token' => 'TEST', 'secret' => 's', 'chats' => ['111']]]);
+        $co = Contact::create(['tipo_documento' => '13', 'numero' => '91000001', 'nombre' => 'Cliente', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CO', 'municipio' => '68276']);
+        Document::create(['tipo' => '01', 'ambiente' => 'produccion', 'estado' => 'aceptado', 'prefijo' => 'T', 'numero' => 1, 'numero_completo' => 'T1',
+            'fecha' => '2026-10-10', 'hora' => '10:00:00-05:00', 'contact_id' => $co->id, 'lineas' => [], 'subtotal' => 20_000_000, 'base' => 0, 'iva' => 0, 'total' => 20_000_000]);
+        $ok = true;
+        Http::fake(['api.telegram.org/*' => function () use (&$ok) {
+            return Http::response($ok ? ['ok' => true, 'result' => ['message_id' => 1]] : ['ok' => false, 'description' => 'caído']);
+        }]);
+        $mensajes = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/sendMessage'))->map(fn ($x) => $x[0]->data()['text'])->values();
+
+        $this->travelTo('2026-11-02 08:00'); // festivo (Todos los Santos trasladado)
+        $this->artisan('reportes:avisar')->assertSuccessful();
+        $this->assertCount(0, $mensajes());
+
+        $this->travelTo('2026-11-03 08:00'); // primer día hábil: Telegram falla y se reintenta a la hora siguiente
+        $ok = false;
+        $this->artisan('reportes:avisar')->assertFailed();
+        $ok = true;
+        $this->travelTo('2026-11-03 09:00');
+        $this->artisan('reportes:avisar')->assertSuccessful();
+        $this->artisan('reportes:avisar')->assertSuccessful(); // ya enviado: no repite
+        $this->assertCount(2, $mensajes()); // el fallido y el bueno
+
+        $texto = $mensajes()->last();
+        foreach (['Reporte de octubre de 2026', '$20.000.000', 'martes 17 de noviembre', '<b>$885.400</b>', 'Sin restar costos: $2.360.000', '/reportes?mes=2026-10'] as $esperado) {
+            $this->assertStringContainsString($esperado, $texto);
+        }
+        $this->assertStringContainsString('reportes:avisar', $this->withoutMockingConsoleOutput()->artisan('schedule:list') === 0 ? \Artisan::output() : '');
     }
 }
