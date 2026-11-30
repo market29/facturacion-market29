@@ -55,7 +55,7 @@ class ReporteAvisar extends Command
         $p = $r['planilla'];
         $lineas = [
             '<b>Reporte de '.$fecha("$mes-01", 'F \d\e Y').'</b>',
-            'Ingresos recibidos: <b>'.$peso($i['total']).'</b>'.($i['total'] > 0 ? ' ('.round($i['exterior'] / $i['total'] * 100).' % del exterior)' : ''),
+            'Recibido en el mes: <b>'.$peso($i['total']).'</b>'.($i['total'] > 0 ? ' ('.round($i['exterior'] / $i['total'] * 100).' % del exterior)' : ''),
             '',
         ];
         if (isset($p['error'])) {
@@ -70,6 +70,11 @@ class ReporteAvisar extends Command
             if (! $a['obligado']) {
                 $lineas[] = 'Con la presunción, el ingreso neto no llega a un salario mínimo: este mes no estás obligado a cotizar.';
             }
+        }
+        if (($pendientes = collect($r['por_cobrar']))->isNotEmpty()) {
+            $lineas[] = '';
+            $lineas[] = 'Por cobrar: <b>'.$peso($pendientes->sum('saldo')).'</b> en '.$pendientes->count().' factura(s): '
+                .$pendientes->map(fn ($p) => $p['numero'].' '.Telegram::e($p['cliente']))->implode(', ');
         }
         if ($an = $r['anual']) {
             $lineas[] = '';

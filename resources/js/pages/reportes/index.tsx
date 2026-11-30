@@ -26,16 +26,28 @@ interface Props {
     meses: string[];
     mes: string;
     cerrado: boolean;
-    ingresos: { total: number; exterior: number; colombia: number; credito: number; por_moneda: Record<string, number> };
+    ingresos: { total: number; exterior: number; colombia: number; por_moneda: Record<string, number> };
     documentos: {
         id: number;
         numero_completo: string;
         tipo: string;
         fecha: string;
+        pagado_el: string | null;
         moneda: string;
         total: number;
-        total_moneda: number | null;
+        recibido: number;
+        recibido_moneda: number | null;
         contact: { nombre: string; pais: string };
+    }[];
+    por_cobrar: {
+        id: number;
+        numero: string;
+        fecha: string;
+        vencimiento: string | null;
+        cliente: string;
+        saldo: number;
+        moneda: string;
+        total_moneda: number | null;
     }[];
     planilla: { error: string } | { presuncion: Calculo; sin_costos: Calculo; smmlv: number; periodo_pago: string; vence: string };
     anual: {
@@ -55,7 +67,7 @@ const nombreMes = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString
 const diaLargo = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
-export default function Reportes({ meses, mes, cerrado, ingresos, documentos, planilla, anual }: Props) {
+export default function Reportes({ meses, mes, cerrado, ingresos, documentos, planilla, anual, por_cobrar }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Reporte ${nombreMes(mes)}`} />
@@ -86,13 +98,12 @@ export default function Reportes({ meses, mes, cerrado, ingresos, documentos, pl
                         <Cifra valor={cop(ingresos.exterior)} label={`del exterior · ${pct(ingresos.exterior, ingresos.total)} %`} />
                         <Cifra valor={cop(ingresos.colombia)} label="de Colombia" />
                         {Object.entries(ingresos.por_moneda).map(([m, v]) => (
-                            <Cifra key={m} valor={money(v, m)} label={`facturado en ${m}`} />
+                            <Cifra key={m} valor={money(v, m)} label={`recibido en ${m}`} />
                         ))}
                     </dl>
                     <p className="text-muted-foreground mt-4 max-w-2xl text-xs">
-                        Facturas y notas aceptadas por la DIAN con fecha del mes, tomadas como recibidas en esa fecha; las notas crédito restan.
-                        {ingresos.credito > 0 &&
-                            ` Ojo: ${ingresos.credito} factura(s) a crédito cuentan aquí aunque aún no las hayas cobrado; la ley toma lo efectivamente recibido.`}
+                        Lo efectivamente recibido: cada factura cuenta en el mes en que te la pagaron (márcalo en la factura o díselo al bot). Las
+                        notas crédito restan solo si devuelven dinero ya recibido.
                     </p>
                 </section>
 
@@ -103,36 +114,83 @@ export default function Reportes({ meses, mes, cerrado, ingresos, documentos, pl
                 {anual && <Anual anual={anual} hasta={mes} />}
 
                 <section className="mt-14">
-                    <h2 className="font-display text-xl font-semibold tracking-tight">Documentos del mes</h2>
+                    <div className="flex flex-wrap items-baseline justify-between gap-3">
+                        <h2 className="font-display text-xl font-semibold tracking-tight">Por cobrar</h2>
+                        <p className="font-mono">{cop(por_cobrar.reduce((s, p) => s + p.saldo, 0))}</p>
+                    </div>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        Facturas aceptadas sin pago registrado: no cuentan como ingreso hasta que te paguen.
+                    </p>
                     <div className="mt-4">
                         <Tabla>
                             <thead>
                                 <tr>
                                     <Th>Número</Th>
-                                    <Th>Fecha</Th>
+                                    <Th>Emitida</Th>
+                                    <Th>Vence</Th>
                                     <Th>Cliente</Th>
-                                    <Th>País</Th>
-                                    <Th className="text-right">Total</Th>
+                                    <Th className="text-right">Saldo</Th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {documentos.length === 0 && <Vacio>No hay documentos aceptados en este mes.</Vacio>}
+                                {por_cobrar.length === 0 && <Vacio>No te deben nada.</Vacio>}
+                                {por_cobrar.map((p) => (
+                                    <tr key={p.id} className="hover:bg-muted/40">
+                                        <Td>
+                                            <Link href={route('documentos.show', p.id)} className="font-mono hover:underline">
+                                                {p.numero}
+                                            </Link>
+                                        </Td>
+                                        <Td className="font-mono text-xs">{p.fecha}</Td>
+                                        <Td className="font-mono text-xs">{p.vencimiento ?? '—'}</Td>
+                                        <Td>{p.cliente}</Td>
+                                        <Td className="text-right font-mono">
+                                            {cop(p.saldo)}
+                                            {p.moneda !== 'COP' && p.total_moneda != null && (
+                                                <span className="text-muted-foreground block text-xs">
+                                                    {money(p.total_moneda, p.moneda)} facturados
+                                                </span>
+                                            )}
+                                        </Td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </Tabla>
+                    </div>
+                </section>
+
+                <section className="mt-14">
+                    <h2 className="font-display text-xl font-semibold tracking-tight">Pagos recibidos en el mes</h2>
+                    <div className="mt-4">
+                        <Tabla>
+                            <thead>
+                                <tr>
+                                    <Th>Número</Th>
+                                    <Th>Pagada</Th>
+                                    <Th>Emitida</Th>
+                                    <Th>Cliente</Th>
+                                    <Th>País</Th>
+                                    <Th className="text-right">Recibido</Th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {documentos.length === 0 && <Vacio>No hay pagos registrados en este mes.</Vacio>}
                                 {documentos.map((d) => (
                                     <tr key={d.id} className="hover:bg-muted/40">
                                         <Td>
                                             <Link href={route('documentos.show', d.id)} className="font-mono hover:underline">
                                                 {d.numero_completo}
                                             </Link>
-                                            {d.tipo === '91' && <span className="text-muted-foreground ml-2 text-xs">nota crédito</span>}
+                                            {d.tipo === '91' && <span className="text-muted-foreground ml-2 text-xs">devolución</span>}
                                         </Td>
-                                        <Td className="font-mono text-xs">{fecha(d.fecha)}</Td>
+                                        <Td className="font-mono text-xs">{fecha(d.tipo === '91' ? d.fecha : d.pagado_el)}</Td>
+                                        <Td className="text-muted-foreground font-mono text-xs">{fecha(d.fecha)}</Td>
                                         <Td>{d.contact.nombre}</Td>
                                         <Td className="font-mono text-xs">{d.contact.pais}</Td>
                                         <Td className="text-right font-mono">
-                                            {d.tipo === '91' ? '−' : ''}
-                                            {cop(d.total)}
-                                            {d.moneda !== 'COP' && d.total_moneda != null && (
-                                                <span className="text-muted-foreground block text-xs">{money(d.total_moneda, d.moneda)}</span>
+                                            {cop(d.recibido)}
+                                            {d.moneda !== 'COP' && d.recibido_moneda != null && (
+                                                <span className="text-muted-foreground block text-xs">{money(d.recibido_moneda, d.moneda)}</span>
                                             )}
                                         </Td>
                                     </tr>

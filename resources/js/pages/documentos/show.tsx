@@ -2,9 +2,10 @@ import { AmbienteBadge, EstadoBadge } from '@/components/estado-badge';
 import { Tabla, Td, Th } from '@/components/tabla';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { cop, fecha, money, num } from '@/lib/format';
+import { cop, fecha, inputClass, money, num } from '@/lib/format';
 import type { Catalogo, Documento } from '@/types/facturacion';
 import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 
 interface Props {
     documento: Documento;
@@ -121,6 +122,8 @@ export default function Show({ documento: d, catalogo }: Props) {
                     )}
                 </nav>
 
+                {d.estado === 'aceptado' && ['01', '92'].includes(d.tipo) && <Pago d={d} />}
+
                 {(d.dian_mensaje || (d.dian_errores && d.dian_errores.length > 0)) && (
                     <section className={`mt-6 border-l-2 pl-4 ${d.estado === 'rechazado' ? 'border-primary' : 'border-lime'}`}>
                         <p className="eyebrow">Respuesta DIAN {d.dian_estado ? `· código ${d.dian_estado}` : ''}</p>
@@ -227,5 +230,40 @@ export default function Show({ documento: d, catalogo }: Props) {
                 )}
             </div>
         </AppLayout>
+    );
+}
+
+/** Los reportes y la planilla cuentan el ingreso el día en que se recibió el pago (puede ser antes de la factura). */
+function Pago({ d }: { d: Documento }) {
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+    const [dia, setDia] = useState(d.pagado_el ? fecha(d.pagado_el) : hoy);
+    const guardar = (pagado_el: string | null) => router.post(route('documentos.pago', d.id), { pagado_el }, { preserveScroll: true });
+
+    return (
+        <section className={`mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 pl-4 ${d.pagado_el ? 'border-lime' : 'border-primary'}`}>
+            <div>
+                <p className="eyebrow">Pago</p>
+                <p className="text-sm font-medium">{d.pagado_el ? `Recibido el ${fecha(d.pagado_el)}` : 'Por cobrar: aún no cuenta como ingreso'}</p>
+            </div>
+            <input
+                type="date"
+                value={dia}
+                max={hoy}
+                onChange={(e) => setDia(e.target.value)}
+                className={`${inputClass} w-auto`}
+                aria-label="Fecha en que recibiste el pago"
+            />
+            <Button size="sm" variant={d.pagado_el ? 'outline' : 'default'} disabled={!dia || dia === d.pagado_el} onClick={() => guardar(dia)}>
+                {d.pagado_el ? 'Cambiar fecha' : 'Registrar pago'}
+            </Button>
+            {d.pagado_el && (
+                <button
+                    onClick={() => confirm(`¿Dejar ${d.numero_completo} por cobrar? Dejará de contar como ingreso.`) && guardar(null)}
+                    className="text-muted-foreground text-sm underline-offset-4 hover:underline"
+                >
+                    Marcar por cobrar
+                </button>
+            )}
+        </section>
     );
 }

@@ -12,9 +12,11 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 use ZipArchive;
@@ -77,6 +79,8 @@ class Documents
                 'forma_pago' => $d['forma_pago'] ?? '1', 'medio_pago' => $d['medio_pago'] ?? '10',
                 'moneda' => $moneda, 'trm' => $moneda === 'COP' ? null : $trm, 'total_moneda' => $t['total_moneda'],
                 'referencia_id' => $ref?->id, 'concepto' => $d['concepto'] ?? null, 'nota' => $d['nota'] ?? null,
+                // De contado se da por cobrada hoy; a crédito queda por cobrar hasta registrar el pago
+                'pagado_el' => in_array($d['tipo'], ['01', '92'], true) && ($d['forma_pago'] ?? '1') === '1' ? now()->toDateString() : null,
                 'lineas' => $t['lineas'], 'subtotal' => $t['subtotal'], 'base' => $t['base'], 'iva' => $t['iva'], 'total' => $t['total'],
             ]);
             $res->increment('consecutivo');
@@ -86,6 +90,16 @@ class Documents
         });
 
         return $doc;
+    }
+
+    /** Registra el día en que se recibió el pago (puede ser antes de la factura, p. ej. Workana) o, con null, la deja por cobrar. */
+    public static function registrarPago(Document $doc, ?string $fecha): void
+    {
+        if (! in_array($doc->tipo, ['01', '92'], true) || $doc->estado !== 'aceptado') {
+            throw new RuntimeException("{$doc->numero_completo}: solo se registra el pago de facturas o notas débito aceptadas por la DIAN.");
+        }
+        $fecha = Validator::make(['fecha' => $fecha], ['fecha' => 'nullable|date|before_or_equal:today'], ['before_or_equal' => 'La fecha de pago no puede ser futura.'])->validate()['fecha'];
+        $doc->update(['pagado_el' => $fecha ? Carbon::parse($fecha)->toDateString() : null]);
     }
 
     /** Datos normalizados (montos ya formateados a 2 decimales) para las plantillas. */

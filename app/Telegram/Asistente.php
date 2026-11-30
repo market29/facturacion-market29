@@ -13,6 +13,7 @@ use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Product;
 use App\Models\Resolution;
+use App\Reportes\Reporte;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -48,7 +49,8 @@ Cómo trabajas:
 - Deryan no es responsable de IVA: las líneas van sin IVA.
 - Si el valor está en dólares, euros u otra moneda, prepara la factura en esa moneda con los precios en esa moneda. Para USD consulta la TRM oficial con consultar_trm y úsala como tasa, salvo que Deryan indique otra; para otras monedas pídele la tasa.
 - Si menciona un servicio que podría estar guardado, revisa listar_productos para tomar su nombre y precio.
-- Por defecto: pago de contado por transferencia bancaria (medio 47).
+- Por defecto: pago de contado por transferencia bancaria (medio 47). Si Deryan dice que aún no le han pagado o que el cliente paga después de recibir la factura, prepárala a crédito (forma_pago 2) con vencimiento (30 días si no dice otro plazo): así queda por cobrar.
+- Los ingresos se reportan cuando se reciben. Cuando Deryan diga que le pagaron una factura, regístralo con registrar_pago (con la fecha que diga; si no la dice, hoy). Si dice que no le han pagado una que quedó de contado, márcala por cobrar con registrar_pago y pagada=false. Para saber qué le deben, usa por_cobrar.
 - Cuando tengas cliente e ítems, llama preparar_factura. Eso no emite nada: el sistema le muestra a Deryan el resumen con botones para emitirla o cancelarla. Tú no puedes emitir facturas ni enviarlas a la DIAN, y no digas que ya se emitió.
 - Si te pide algo que no puedes hacer con tus herramientas (anular, notas crédito, reportes), dile que lo haga desde el panel web.
 
@@ -175,6 +177,11 @@ TXT;
             'buscar_clientes' => $this->buscarClientes((string) ($in['texto'] ?? '')),
             'crear_cliente' => $this->crearCliente($in),
             'poner_alias' => $this->ponerAlias($in),
+            'por_cobrar' => Reporte::porCobrar()->map(fn (Document $d) => [
+                'numero' => $d->numero_completo, 'cliente' => $d->contact->nombre, 'alias' => $d->contact->alias, 'emitida' => $d->fecha->toDateString(),
+                'vence' => $d->vencimiento?->toDateString(), 'saldo_cop' => $d->saldo, 'moneda' => $d->moneda, 'total_moneda' => $d->total_moneda,
+            ])->all(),
+            'registrar_pago' => $this->registrarPago($in),
             'listar_productos' => Product::orderBy('nombre')->get(['id', 'codigo', 'nombre', 'precio', 'iva', 'unidad'])->toArray(),
             'consultar_trm' => TrmController::actual() ?? throw new RuntimeException('La TRM oficial no está disponible ahora; pídele la tasa a Deryan.'),
             'preparar_factura' => $this->prepararFactura($in, $chat),
@@ -229,6 +236,17 @@ TXT;
         }
 
         return ['creado' => true] + $this->ficha(Contact::create(Contact::validar($datos)));
+    }
+
+    private function registrarPago(array $in): array
+    {
+        $numero = strtoupper(preg_replace('/\s+/', '', (string) ($in['numero'] ?? '')));
+        $doc = Document::where('ambiente', 'produccion')->where('numero_completo', $numero)->first()
+            ?? throw new RuntimeException("No encontré la factura $numero en producción.");
+        $pagada = (bool) ($in['pagada'] ?? true);
+        Documents::registrarPago($doc, $pagada ? ((string) ($in['fecha'] ?? '') ?: now()->toDateString()) : null);
+
+        return ['numero' => $doc->numero_completo, 'cliente' => $doc->contact->nombre, 'pagada_el' => $doc->pagado_el?->toDateString() ?? 'por cobrar', 'total_cop' => $doc->total];
     }
 
     /** Reemplaza el alias interno del cliente (vacío lo borra). */
@@ -386,6 +404,24 @@ TXT;
                     'type' => 'object',
                     'properties' => ['cliente_id' => ['type' => 'integer'], 'alias' => ['type' => 'string']],
                     'required' => ['cliente_id', 'alias'],
+                ],
+            ],
+            [
+                'name' => 'por_cobrar',
+                'description' => 'Facturas aceptadas que aún no le han pagado a Deryan, con su saldo en pesos (y el valor en la moneda pactada).',
+                'inputSchema' => $vacio,
+            ],
+            [
+                'name' => 'registrar_pago',
+                'description' => 'Registra el día en que Deryan recibió el pago de una factura (puede ser anterior a la factura) o, con pagada=false, la deja por cobrar. Los reportes cuentan el ingreso en el mes del pago.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'numero' => ['type' => 'string', 'description' => 'Número completo, p. ej. M2925'],
+                        'pagada' => ['type' => 'boolean', 'description' => 'true si ya le pagaron (por defecto); false para dejarla por cobrar'],
+                        'fecha' => ['type' => 'string', 'description' => 'YYYY-MM-DD en que recibió el dinero; por defecto hoy'],
+                    ],
+                    'required' => ['numero'],
                 ],
             ],
             [

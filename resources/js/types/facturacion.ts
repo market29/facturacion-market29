@@ -75,6 +75,7 @@ export interface Documento {
     moneda: string;
     trm?: number | null;
     total_moneda?: number | null;
+    pagado_el?: string | null;
     referencia_id?: number | null;
     referencia?: Pick<Documento, 'id' | 'numero_completo' | 'tipo' | 'cufe'> | null;
     notas?: Pick<Documento, 'id' | 'numero_completo' | 'tipo' | 'estado' | 'total'>[];

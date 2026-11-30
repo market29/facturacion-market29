@@ -201,7 +201,7 @@ class TelegramBotTest extends TestCase
         $this->assertSame('default', $p[0]['body']['fallbacks']);
         $this->assertStringContainsString('server-side-fallback-2026-07-01', $p[0]['beta']);
         $this->assertSame('ephemeral', $p[0]['body']['system'][0]['cache_control']['type']);
-        $this->assertSame(['buscar_clientes', 'crear_cliente', 'poner_alias', 'listar_productos', 'consultar_trm', 'preparar_factura'], array_column($p[0]['body']['tools'], 'name'));
+        $this->assertSame(['buscar_clientes', 'crear_cliente', 'poner_alias', 'por_cobrar', 'registrar_pago', 'listar_productos', 'consultar_trm', 'preparar_factura'], array_column($p[0]['body']['tools'], 'name'));
         $this->assertStringContainsString('"properties":{}', $p[0]['crudo']); // herramientas sin parámetros: objeto, no lista
 
         // El historial vuelve intacto (incluida la firma del razonamiento) con el resultado de la herramienta
@@ -388,6 +388,29 @@ class TelegramBotTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->put(route('contactos.update', $henry), [...$henry->fresh()->only(['tipo_documento', 'numero', 'nombre', 'tipo_persona', 'regimen', 'pais', 'ciudad']), 'alias' => '   '])->assertSessionHasNoErrors();
         $this->assertNull($henry->fresh()->alias);
+    }
+
+    public function test_por_cobrar_y_registrar_pago_desde_el_bot(): void
+    {
+        $this->travelTo('2026-11-20 10:00');
+        $henry = $this->henry();
+        $doc = Document::create(['tipo' => '01', 'ambiente' => 'produccion', 'estado' => 'aceptado', 'prefijo' => 'M29', 'numero' => 30, 'numero_completo' => 'M2930',
+            'fecha' => '2026-11-10', 'hora' => '10:00:00-05:00', 'contact_id' => $henry->id, 'forma_pago' => '2', 'lineas' => [],
+            'subtotal' => 800000, 'base' => 0, 'iva' => 0, 'total' => 800000, 'moneda' => 'USD', 'trm' => 4000, 'total_moneda' => 200]);
+        $claude = $this->claude([
+            self::msg('tool_use', [self::herramienta('toolu_1', 'por_cobrar', [])]),
+            self::msg('tool_use', [self::herramienta('toolu_2', 'registrar_pago', ['numero' => 'm29 30', 'fecha' => '2026-11-30'])]), // futura: no
+            self::msg('tool_use', [self::herramienta('toolu_3', 'registrar_pago', ['numero' => 'M2930', 'fecha' => '2026-11-18'])]),
+            self::fin('Listo.'),
+        ]);
+
+        $this->webhook(self::texto(self::CHAT, 'qué me deben? henry me pagó el 18', 41));
+
+        $resultado = fn (int $i) => $claude->peticiones[$i]['body']['messages'][array_key_last($claude->peticiones[$i]['body']['messages'])]['content'][0];
+        $this->assertSame([['M2930', 800000, 200]], array_map(fn ($p) => [$p['numero'], $p['saldo_cop'], $p['total_moneda']], json_decode($resultado(1)['content'], true)));
+        $this->assertTrue($resultado(2)['is_error'] ?? false);
+        $this->assertSame('2026-11-18', $doc->fresh()->pagado_el->toDateString());
+        $this->assertStringContainsString('"pagada_el":"2026-11-18"', $resultado(3)['content']);
     }
 
     public function test_panel_web_normaliza_el_numero_antes_de_validar(): void

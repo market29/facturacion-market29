@@ -10,7 +10,7 @@ class Document extends Model
     protected $guarded = [];
 
     protected $casts = [
-        'lineas' => 'array', 'dian_errores' => 'array', 'fecha' => 'date:Y-m-d', 'vencimiento' => 'date:Y-m-d',
+        'lineas' => 'array', 'dian_errores' => 'array', 'fecha' => 'date:Y-m-d', 'vencimiento' => 'date:Y-m-d', 'pagado_el' => 'date:Y-m-d',
         'email_at' => 'datetime', 'tiene_respuesta' => 'bool',
         'subtotal' => 'float', 'base' => 'float', 'iva' => 'float', 'total' => 'float', 'trm' => 'float', 'total_moneda' => 'float',
     ];

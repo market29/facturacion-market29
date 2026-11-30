@@ -23,6 +23,7 @@ Route::middleware('auth')->group(function () {
     Route::post('documentos/{document}/actualizar', [DocumentController::class, 'actualizar'])->name('documentos.actualizar');
     Route::post('documentos/{document}/refirmar', [DocumentController::class, 'refirmar'])->name('documentos.refirmar');
     Route::post('documentos/{document}/email', [DocumentController::class, 'email'])->name('documentos.email');
+    Route::post('documentos/{document}/pago', [DocumentController::class, 'pago'])->name('documentos.pago');
     Route::get('documentos/{document}/pdf', [DocumentController::class, 'pdf'])->name('documentos.pdf');
     Route::get('documentos/{document}/xml', [DocumentController::class, 'xml'])->name('documentos.xml');
 

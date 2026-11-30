@@ -9,6 +9,7 @@ use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class DocumentController extends Controller
@@ -103,6 +104,18 @@ class DocumentController extends Controller
         }
 
         return back()->with('ok', 'XML regenerado y firmado.');
+    }
+
+    /** pagado_el = fecha en que se recibió el pago; vacío = por cobrar. */
+    public function pago(Request $r, Document $document)
+    {
+        try {
+            Documents::registrarPago($document, $r->input('pagado_el') ?: null);
+        } catch (\RuntimeException|ValidationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('ok', $document->pagado_el ? "Pago de {$document->numero_completo} registrado el {$document->pagado_el->toDateString()}." : "{$document->numero_completo} quedó por cobrar.");
     }
 
     public function pdf(Document $document)

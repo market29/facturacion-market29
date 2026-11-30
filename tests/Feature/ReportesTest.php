@@ -70,16 +70,7 @@ class ReportesTest extends TestCase
         Company::get()->update(['nit' => '1098675163']); // termina en 63: décimo día hábil
         $co = Contact::create(['tipo_documento' => '13', 'numero' => '91000001', 'nombre' => 'Cliente Colombia', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CO', 'municipio' => '68276']);
         $cl = Contact::create(['tipo_documento' => '42', 'numero' => 'X1', 'nombre' => 'Cliente Chile', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CL']);
-        $n = 0;
-        $doc = function (string $fecha, $contacto, float $total, array $extra = []) use (&$n) {
-            $n++;
-
-            return Document::create([
-                'tipo' => '01', 'ambiente' => 'produccion', 'estado' => 'aceptado', 'prefijo' => 'T', 'numero' => $n, 'numero_completo' => "T$n",
-                'fecha' => $fecha, 'hora' => '10:00:00-05:00', 'contact_id' => $contacto->id, 'lineas' => [],
-                'subtotal' => $total, 'base' => 0, 'iva' => 0, 'total' => $total, ...$extra,
-            ]);
-        };
+        $doc = $this->doc(...);
         $doc('2026-10-02', $co, 1_000_000);
         $fac = $doc('2026-10-15', $cl, 12_000_000, ['moneda' => 'USD', 'trm' => 4000, 'total_moneda' => 3000]);
         $doc('2026-10-20', $cl, 2_000_000, ['tipo' => '91', 'referencia_id' => $fac->id, 'moneda' => 'USD', 'trm' => 4000, 'total_moneda' => 500]);
@@ -114,6 +105,54 @@ class ReportesTest extends TestCase
         $this->get('/reportes?mes=2026-09')->assertInertia(fn (Assert $p) => $p->where('mes', '2026-10')); // antes de octubre no hay reporte
     }
 
+    private int $n = 0;
+
+    /** Documento aceptado en producción; las facturas, pagadas en su fecha salvo que se indique pagado_el. */
+    private function doc(string $fecha, Contact $contacto, float $total, array $extra = []): Document
+    {
+        $this->n++;
+
+        return Document::create([
+            'tipo' => '01', 'ambiente' => 'produccion', 'estado' => 'aceptado', 'prefijo' => 'T', 'numero' => $this->n, 'numero_completo' => "T{$this->n}",
+            'fecha' => $fecha, 'hora' => '10:00:00-05:00', 'contact_id' => $contacto->id, 'lineas' => [],
+            'subtotal' => $total, 'base' => 0, 'iva' => 0, 'total' => $total,
+            'pagado_el' => ($extra['tipo'] ?? '01') === '91' ? null : $fecha, ...$extra,
+        ]);
+    }
+
+    public function test_cuenta_lo_recibido_en_el_mes_del_pago_y_lista_lo_por_cobrar(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->travelTo('2026-11-05 10:00');
+        $co = Contact::create(['tipo_documento' => '13', 'numero' => '91000001', 'nombre' => 'Cliente', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CO', 'municipio' => '68276']);
+        $debe = $this->doc('2026-10-05', $co, 4_000_000, ['pagado_el' => null]);           // trabajo hecho, sin pagar
+        $this->doc('2026-11-02', $co, 6_000_000, ['pagado_el' => '2026-10-28']);           // pagó antes de la factura (Workana)
+        $anulada = $this->doc('2026-10-10', $co, 3_000_000, ['pagado_el' => null]);       // el negocio se cayó…
+        $this->doc('2026-10-20', $co, 3_000_000, ['tipo' => '91', 'referencia_id' => $anulada->id]); // …y se anuló: no resta nada
+        $parcial = $this->doc('2026-10-12', $co, 5_000_000, ['pagado_el' => null]);
+        $nc = $this->doc('2026-10-14', $co, 1_000_000, ['tipo' => '91', 'referencia_id' => $parcial->id]); // rebaja antes del pago
+        $parcial->update(['pagado_el' => '2026-11-03']);
+
+        $this->actingAs(User::factory()->create());
+        $this->get('/reportes?mes=2026-10')->assertInertia(fn (Assert $p) => $p
+            ->where('ingresos.total', 6_000_000)
+            ->has('documentos', 1)
+            ->where('anual.total', 6_000_000)
+            ->has('por_cobrar', 1)
+            ->where('por_cobrar.0.numero', $debe->numero_completo)
+            ->where('por_cobrar.0.saldo', 4_000_000)
+        );
+        $this->get('/reportes?mes=2026-11')->assertInertia(fn (Assert $p) => $p->where('ingresos.total', 4_000_000)); // 5 M − rebaja de 1 M
+
+        // Registrar el pago desde la factura lo pasa al mes en que se recibió
+        $this->post(route('documentos.pago', $debe), ['pagado_el' => '2026-12-01'])->assertSessionHas('error'); // fecha futura
+        $this->post(route('documentos.pago', $debe), ['pagado_el' => '2026-11-04'])->assertSessionHas('ok');
+        $this->get('/reportes?mes=2026-11')->assertInertia(fn (Assert $p) => $p->where('ingresos.total', 8_000_000)->has('por_cobrar', 0));
+        $this->post(route('documentos.pago', $debe), ['pagado_el' => ''])->assertSessionHas('ok'); // vuelve a quedar por cobrar
+        $this->assertNull($debe->fresh()->pagado_el);
+        $this->post(route('documentos.pago', $nc), ['pagado_el' => '2026-11-04'])->assertSessionHas('error'); // una nota crédito no se cobra
+    }
+
     public function test_aviso_por_telegram_el_primer_dia_habil_una_sola_vez_y_reintenta_si_falla(): void
     {
         $this->seed(DatabaseSeeder::class);
@@ -121,7 +160,7 @@ class ReportesTest extends TestCase
         config(['services.telegram' => ['token' => 'TEST', 'secret' => 's', 'chats' => ['111']]]);
         $co = Contact::create(['tipo_documento' => '13', 'numero' => '91000001', 'nombre' => 'Cliente', 'tipo_persona' => '2', 'regimen' => '49', 'responsabilidades' => 'R-99-PN', 'pais' => 'CO', 'municipio' => '68276']);
         Document::create(['tipo' => '01', 'ambiente' => 'produccion', 'estado' => 'aceptado', 'prefijo' => 'T', 'numero' => 1, 'numero_completo' => 'T1',
-            'fecha' => '2026-10-10', 'hora' => '10:00:00-05:00', 'contact_id' => $co->id, 'lineas' => [], 'subtotal' => 20_000_000, 'base' => 0, 'iva' => 0, 'total' => 20_000_000]);
+            'fecha' => '2026-10-10', 'pagado_el' => '2026-10-10', 'hora' => '10:00:00-05:00', 'contact_id' => $co->id, 'lineas' => [], 'subtotal' => 20_000_000, 'base' => 0, 'iva' => 0, 'total' => 20_000_000]);
         $ok = true;
         Http::fake(['api.telegram.org/*' => function () use (&$ok) {
             return Http::response($ok ? ['ok' => true, 'result' => ['message_id' => 1]] : ['ok' => false, 'description' => 'caído']);
