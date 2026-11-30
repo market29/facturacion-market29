@@ -24,10 +24,7 @@ use ZipArchive;
 /** Ciclo de vida de un documento: numerar → XML → firmar → enviar → PDF/correo. */
 class Documents
 {
-    const MENSAJES = [
-        'vencimiento.required_if' => 'Una factura a crédito necesita fecha de vencimiento (la DIAN la exige).',
-        'vencimiento.after_or_equal' => 'El vencimiento no puede ser anterior a hoy.',
-    ];
+    const MENSAJES = ['vencimiento.after_or_equal' => 'El vencimiento no puede ser anterior a hoy.'];
 
     /** Reglas de validación de un documento: las usan el panel web y el bot de Telegram (con MENSAJES). */
     public static function reglas(): array
@@ -39,7 +36,7 @@ class Documents
             'medio_pago' => 'required|string|max:3',
             'moneda' => ['required', Rule::in(array_keys(Catalog::MONEDAS))],
             'trm' => 'required_unless:moneda,COP|nullable|numeric|min:0.0001',
-            'vencimiento' => 'required_if:forma_pago,2|nullable|date|after_or_equal:today', // a crédito la DIAN exige PaymentDueDate
+            'vencimiento' => 'nullable|date|after_or_equal:today', // a crédito la DIAN exige PaymentDueDate: si no viene, fin de mes (crear)
             'nota' => 'nullable|string|max:5000',
             'referencia_id' => 'required_if:tipo,91,92,95|nullable|exists:documents,id',
             'concepto' => 'required_if:tipo,91,92,95|nullable|string|max:1',
@@ -79,7 +76,7 @@ class Documents
                 'tipo' => $d['tipo'], 'ambiente' => $amb, 'resolution_id' => $res->id,
                 'prefijo' => $res->prefijo, 'numero' => $res->consecutivo, 'numero_completo' => $res->prefijo.$res->consecutivo,
                 'fecha' => now()->toDateString(), 'hora' => now()->format('H:i:sP'),
-                'vencimiento' => $d['vencimiento'] ?? null,
+                'vencimiento' => ($d['vencimiento'] ?? null) ?: (($d['forma_pago'] ?? '1') === '2' ? now()->endOfMonth()->toDateString() : null),
                 'contact_id' => $ref?->contact_id ?? $d['contact_id'],
                 'forma_pago' => $d['forma_pago'] ?? '1', 'medio_pago' => $d['medio_pago'] ?? '10',
                 'moneda' => $moneda, 'trm' => $moneda === 'COP' ? null : $trm, 'total_moneda' => $t['total_moneda'],

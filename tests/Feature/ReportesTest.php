@@ -143,6 +143,12 @@ class ReportesTest extends TestCase
             ->where('por_cobrar.0.saldo', 4_000_000)
         );
         $this->get('/reportes?mes=2026-11')->assertInertia(fn (Assert $p) => $p->where('ingresos.total', 4_000_000)); // 5 M − rebaja de 1 M
+        $this->get('/dashboard')->assertInertia(fn (Assert $p) => $p // el tablero muestra lo real del mes en curso
+            ->where('kpis.recibido_mes', 4_000_000)
+            ->where('kpis.facturado_mes', 6_000_000)
+            ->where('kpis.por_cobrar', 4_000_000)
+            ->where('kpis.por_cobrar_n', 1)
+        );
 
         // Registrar el pago desde la factura lo pasa al mes en que se recibió
         $this->post(route('documentos.pago', $debe), ['pagado_el' => '2026-12-01'])->assertSessionHas('error'); // fecha futura

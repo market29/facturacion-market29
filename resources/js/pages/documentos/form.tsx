@@ -21,6 +21,12 @@ interface Props {
 
 const lineaVacia = (iva: number | null): Linea => ({ descripcion: '', codigo: '', unidad: '94', cantidad: 1, precio: 0, iva });
 
+/** Último día del mes en curso (hora de Colombia): vencimiento por defecto a crédito. */
+const finDeMes = () => {
+    const [y, m] = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }).split('-').map(Number);
+    return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+
 export default function Form({ tipo, referencia, contactos, productos, catalogo, iva_defecto }: Props) {
     const esNota = ['91', '92', '95'].includes(tipo);
     const esSoporte = ['05', '95'].includes(tipo);
@@ -146,7 +152,14 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                         </Campo>
                     ) : (
                         <Campo label="Forma de pago" error={errs.forma_pago}>
-                            <select className={inputClass} value={data.forma_pago} onChange={(e) => setData('forma_pago', e.target.value)}>
+                            <select
+                                className={inputClass}
+                                value={data.forma_pago}
+                                onChange={(e) => {
+                                    const v = e.target.value;
+                                    setData((d) => ({ ...d, forma_pago: v, vencimiento: v === '2' && !d.vencimiento ? finDeMes() : d.vencimiento }));
+                                }}
+                            >
                                 <option value="1">Contado</option>
                                 <option value="2">Crédito</option>
                             </select>
@@ -212,7 +225,7 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                     )}
                     {!esNota && (
                         <Campo
-                            label={data.forma_pago === '2' ? 'Fecha de vencimiento (obligatoria a crédito)' : 'Fecha de vencimiento (opcional)'}
+                            label={data.forma_pago === '2' ? 'Fecha de vencimiento (por defecto, fin de mes)' : 'Fecha de vencimiento (opcional)'}
                             error={errs.vencimiento}
                         >
                             <Input type="date" value={data.vencimiento} onChange={(e) => setData('vencimiento', e.target.value)} />

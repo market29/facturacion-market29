@@ -49,7 +49,7 @@ Cómo trabajas:
 - Deryan no es responsable de IVA: las líneas van sin IVA.
 - Si el valor está en dólares, euros u otra moneda, prepara la factura en esa moneda con los precios en esa moneda. Para USD consulta la TRM oficial con consultar_trm y úsala como tasa, salvo que Deryan indique otra; para otras monedas pídele la tasa.
 - Si menciona un servicio que podría estar guardado, revisa listar_productos para tomar su nombre y precio.
-- Por defecto: pago de contado por transferencia bancaria (medio 47). Si Deryan dice que aún no le han pagado o que el cliente paga después de recibir la factura, prepárala a crédito (forma_pago 2) con vencimiento (30 días si no dice otro plazo): así queda por cobrar.
+- Por defecto: pago de contado por transferencia bancaria (medio 47). Si Deryan dice que aún no le han pagado o que el cliente paga después de recibir la factura, prepárala a crédito (forma_pago 2): vence el último día del mes salvo que diga otra fecha, y queda por cobrar.
 - Los ingresos se reportan cuando se reciben. Cuando Deryan diga que le pagaron una factura, regístralo con registrar_pago (con la fecha que diga; si no la dice, hoy). Si dice que no le han pagado una que quedó de contado, márcala por cobrar con registrar_pago y pagada=false. Para saber qué le deben, usa por_cobrar.
 - Cuando tengas cliente e ítems, llama preparar_factura. Eso no emite nada: el sistema le muestra a Deryan el resumen con botones para emitirla o cancelarla. Tú no puedes emitir facturas ni enviarlas a la DIAN, y no digas que ya se emitió.
 - Si te pide algo que no puedes hacer con tus herramientas (anular, notas crédito, reportes), dile que lo haga desde el panel web.
@@ -270,7 +270,7 @@ TXT;
             'medio_pago' => (string) ($in['medio_pago'] ?? '47'),
             'moneda' => $moneda,
             'trm' => $moneda === 'COP' ? null : ($in['tasa'] ?? null),
-            'vencimiento' => $in['vencimiento'] ?? ($credito ? now()->addDays(30)->toDateString() : null),
+            'vencimiento' => $in['vencimiento'] ?? ($credito ? now()->endOfMonth()->toDateString() : null),
             'nota' => $in['nota'] ?? null,
             'lineas' => array_map(fn ($l) => [
                 'descripcion' => trim((string) ($l['descripcion'] ?? '')),
@@ -460,7 +460,7 @@ TXT;
                         'tasa' => ['type' => 'number', 'description' => 'Pesos por 1 unidad de la moneda. Obligatoria si la moneda no es COP'],
                         'forma_pago' => ['type' => 'string', 'enum' => ['1', '2'], 'description' => '1 contado (por defecto), 2 crédito'],
                         'medio_pago' => ['type' => 'string', 'enum' => array_map('strval', array_keys(Catalog::MEDIOS_PAGO)), 'description' => '47 transferencia (por defecto), 10 efectivo, 48 tarjeta crédito, 49 débito'],
-                        'vencimiento' => ['type' => 'string', 'description' => 'AAAA-MM-DD. Si es a crédito y no se indica, 30 días'],
+                        'vencimiento' => ['type' => 'string', 'description' => 'AAAA-MM-DD. Si es a crédito y no se indica, el último día del mes'],
                         'nota' => ['type' => 'string', 'description' => 'Observaciones que verá el cliente'],
                     ],
                     'required' => ['cliente_id', 'lineas'],

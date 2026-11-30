@@ -225,13 +225,14 @@ class FacturacionTest extends TestCase
     public function test_a_credito_lleva_vencimiento_al_xml_y_queda_por_cobrar(): void
     {
         $d = ['tipo' => '01', 'contact_id' => $this->contacto->id, 'forma_pago' => '2', 'medio_pago' => '47', 'moneda' => 'COP', 'lineas' => [['descripcion' => 'X', 'cantidad' => 1, 'precio' => 1000]]];
-        $v = Validator::make($d, Documents::reglas(), Documents::MENSAJES);
-        $this->assertSame(['Una factura a crédito necesita fecha de vencimiento (la DIAN la exige).'], $v->errors()->get('vencimiento'));
+        $this->assertFalse(Validator::make($d, Documents::reglas(), Documents::MENSAJES)->fails());
+        $this->assertSame(['El vencimiento no puede ser anterior a hoy.'], Validator::make([...$d, 'vencimiento' => now()->subDay()->toDateString()], Documents::reglas(), Documents::MENSAJES)->errors()->get('vencimiento'));
 
-        $doc = Documents::crear([...$d, 'vencimiento' => now()->addDays(30)->toDateString()]);
+        $this->travelTo('2026-11-12 10:00');
+        $doc = Documents::crear($d); // sin fecha: vence el último día del mes
         $xml = file_get_contents($doc->xmlPath());
         $this->assertStringContainsString('<cac:PaymentMeans>'."\n".'<cbc:ID>2</cbc:ID>', $xml);
-        $this->assertStringContainsString('<cbc:PaymentDueDate>'.now()->addDays(30)->toDateString().'</cbc:PaymentDueDate>', $xml);
+        $this->assertStringContainsString('<cbc:PaymentDueDate>2026-11-30</cbc:PaymentDueDate>', $xml);
         $this->assertNull($doc->pagado_el); // por cobrar hasta registrar el pago
         $this->assertSame(now()->toDateString(), Documents::crear([...$d, 'forma_pago' => '1'])->pagado_el->toDateString()); // contado: pagada hoy
     }

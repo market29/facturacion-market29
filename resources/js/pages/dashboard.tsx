@@ -10,7 +10,16 @@ import { Head, Link, usePage } from '@inertiajs/react';
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Panel', href: '/dashboard' }];
 
 interface Props {
-    kpis: { facturado_mes: number; documentos_mes: number; pendientes: number; rechazados: number };
+    kpis: {
+        recibido_mes: number;
+        facturado_mes: number;
+        por_cobrar: number;
+        por_cobrar_n: number;
+        planilla_mes: number | null;
+        documentos_mes: number;
+        pendientes: number;
+        rechazados: number;
+    };
     recientes: Documento[];
     checklist: { clave: string; ok: boolean; detalle: string }[];
 }
@@ -26,8 +35,20 @@ export default function Dashboard({ kpis, recientes, checklist }: Props) {
             <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6 md:py-10">
                 <div className="grid gap-10 md:grid-cols-12 md:gap-8">
                     <section className="md:col-span-7">
-                        <p className="eyebrow">Facturado en {mes} · aceptado por la DIAN</p>
-                        <p className="font-display mt-3 text-5xl font-semibold tracking-tight md:text-6xl">{cop(kpis.facturado_mes)}</p>
+                        <p className="eyebrow">Recibido en {mes} · lo que cuenta para tu planilla</p>
+                        <p className="font-display mt-3 text-5xl font-semibold tracking-tight md:text-6xl">{cop(kpis.recibido_mes)}</p>
+                        <dl className="divide-border mt-6 flex flex-wrap gap-y-4 divide-x">
+                            <Monto valor={kpis.facturado_mes} label="facturado y aceptado por la DIAN" />
+                            <Monto
+                                valor={kpis.por_cobrar}
+                                label={`por cobrar · ${kpis.por_cobrar_n} factura${kpis.por_cobrar_n === 1 ? '' : 's'}`}
+                                alerta={kpis.por_cobrar > 0}
+                            />
+                            {kpis.planilla_mes !== null && <Monto valor={kpis.planilla_mes} label="planilla estimada (con presunción)" />}
+                        </dl>
+                        <Link href="/reportes" className="mt-3 inline-block text-sm underline-offset-4 hover:underline">
+                            Ver el cálculo completo →
+                        </Link>
                         <dl className="divide-border mt-8 flex flex-wrap divide-x">
                             <Cifra n={kpis.documentos_mes} label="documentos este mes" />
                             <Cifra n={kpis.pendientes} label="pendientes de la DIAN" />
@@ -150,6 +171,15 @@ function Cifra({ n, label, alerta }: { n: number; label: string; alerta?: boolea
     return (
         <div className="pr-6 pl-6 first:pl-0">
             <dd className={`font-mono text-2xl ${alerta && n > 0 ? 'text-primary' : ''}`}>{n}</dd>
+            <dt className="text-muted-foreground text-xs">{label}</dt>
+        </div>
+    );
+}
+
+function Monto({ valor, label, alerta }: { valor: number; label: string; alerta?: boolean }) {
+    return (
+        <div className="pr-6 pl-6 first:pl-0">
+            <dd className={`font-mono text-lg ${alerta ? 'text-primary' : ''}`}>{cop(valor)}</dd>
             <dt className="text-muted-foreground text-xs">{label}</dt>
         </div>
     );
