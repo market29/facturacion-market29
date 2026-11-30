@@ -280,7 +280,7 @@ TXT;
                 'precio' => $l['precio'] ?? null,
                 'iva' => $l['iva'] ?? null,
             ], array_values((array) ($in['lineas'] ?? []))),
-        ], Documents::reglas())->validate();
+        ], Documents::reglas(), Documents::MENSAJES)->validate();
 
         if (Company::get()->regimen === '49' && collect($datos['lineas'])->contains(fn ($l) => $l['iva'] !== null)) {
             throw new RuntimeException('Deryan es no responsable de IVA: la factura no puede llevar IVA. Quita el IVA de las líneas.');

@@ -211,7 +211,10 @@ export default function Form({ tipo, referencia, contactos, productos, catalogo,
                         </Campo>
                     )}
                     {!esNota && (
-                        <Campo label="Fecha de vencimiento (opcional)" error={errs.vencimiento}>
+                        <Campo
+                            label={data.forma_pago === '2' ? 'Fecha de vencimiento (obligatoria a crédito)' : 'Fecha de vencimiento (opcional)'}
+                            error={errs.vencimiento}
+                        >
                             <Input type="date" value={data.vencimiento} onChange={(e) => setData('vencimiento', e.target.value)} />
                         </Campo>
                     )}

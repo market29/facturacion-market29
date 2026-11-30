@@ -24,7 +24,12 @@ use ZipArchive;
 /** Ciclo de vida de un documento: numerar → XML → firmar → enviar → PDF/correo. */
 class Documents
 {
-    /** Reglas de validación de un documento: las usan el panel web y el bot de Telegram. */
+    const MENSAJES = [
+        'vencimiento.required_if' => 'Una factura a crédito necesita fecha de vencimiento (la DIAN la exige).',
+        'vencimiento.after_or_equal' => 'El vencimiento no puede ser anterior a hoy.',
+    ];
+
+    /** Reglas de validación de un documento: las usan el panel web y el bot de Telegram (con MENSAJES). */
     public static function reglas(): array
     {
         return [
@@ -34,7 +39,7 @@ class Documents
             'medio_pago' => 'required|string|max:3',
             'moneda' => ['required', Rule::in(array_keys(Catalog::MONEDAS))],
             'trm' => 'required_unless:moneda,COP|nullable|numeric|min:0.0001',
-            'vencimiento' => 'nullable|date',
+            'vencimiento' => 'required_if:forma_pago,2|nullable|date|after_or_equal:today', // a crédito la DIAN exige PaymentDueDate
             'nota' => 'nullable|string|max:5000',
             'referencia_id' => 'required_if:tipo,91,92,95|nullable|exists:documents,id',
             'concepto' => 'required_if:tipo,91,92,95|nullable|string|max:1',

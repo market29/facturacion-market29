@@ -45,7 +45,7 @@ class DocumentController extends Controller
 
     public function store(Request $r)
     {
-        $data = $r->validate(Documents::reglas());
+        $data = $r->validate(Documents::reglas(), Documents::MENSAJES);
 
         try {
             $doc = Documents::crear($data);
