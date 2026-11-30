@@ -42,6 +42,7 @@ Eres el asistente de facturación electrónica de MARKET29 (Deryan Joan Monsalve
 
 Cómo trabajas:
 - Antes de crear un cliente, búscalo con buscar_clientes. Si ya existe, úsalo; no lo dupliques. Si hay varias coincidencias posibles, pregunta cuál es.
+- Deryan a veces nombra a los clientes por un alias interno (un proyecto, un apodo); buscar_clientes también busca por alias. Si te pide recordar cómo le dice a un cliente, guárdalo con poner_alias. El alias es interno: nunca va en la factura.
 - Para crear un cliente necesitas tipo y número de documento, nombre, tipo de persona y país; en Colombia también el municipio. Pide el correo: sin él la factura no se le puede enviar. Si falta un dato que no puedas deducir con certeza, pregúntalo en una sola pregunta corta. Nunca inventes números de documento ni correos.
 - Tipos de documento: 13 cédula, 31 NIT (sin dígito de verificación; el sistema lo calcula), 22 cédula de extranjería, 41 pasaporte, 42 documento de identificación extranjero, 50 NIT de otro país. Empresas del exterior suelen ser 50; personas del exterior, 42 o 41.
 - Deryan no es responsable de IVA: las líneas van sin IVA.
@@ -173,6 +174,7 @@ TXT;
         return match ($herramienta) {
             'buscar_clientes' => $this->buscarClientes((string) ($in['texto'] ?? '')),
             'crear_cliente' => $this->crearCliente($in),
+            'poner_alias' => $this->ponerAlias($in),
             'listar_productos' => Product::orderBy('nombre')->get(['id', 'codigo', 'nombre', 'precio', 'iva', 'unidad'])->toArray(),
             'consultar_trm' => TrmController::actual() ?? throw new RuntimeException('La TRM oficial no está disponible ahora; pídele la tasa a Deryan.'),
             'preparar_factura' => $this->prepararFactura($in, $chat),
@@ -190,7 +192,7 @@ TXT;
 
         return Contact::withCount('documents')->get()
             ->filter(function (Contact $c) use ($palabras, $digitos) {
-                $nombre = self::norm($c->nombre, ' ');
+                $nombre = self::norm("{$c->nombre} {$c->alias}", ' ');
 
                 return collect($palabras)->every(fn ($p) => str_contains($nombre, $p))
                     || (strlen($digitos) >= 4 && str_contains($c->numero, $digitos));
@@ -208,6 +210,7 @@ TXT;
             'tipo_documento' => (string) ($in['tipo_documento'] ?? ''),
             'numero' => (string) ($in['numero'] ?? ''),
             'nombre' => trim((string) ($in['nombre'] ?? '')),
+            'alias' => $in['alias'] ?? null,
             'tipo_persona' => (string) ($in['tipo_persona'] ?? ''),
             'regimen' => (string) ($in['regimen'] ?? '49'),
             'responsabilidades' => $in['responsabilidades'] ?? null,
@@ -226,6 +229,16 @@ TXT;
         }
 
         return ['creado' => true] + $this->ficha(Contact::create(Contact::validar($datos)));
+    }
+
+    /** Reemplaza el alias interno del cliente (vacío lo borra). */
+    private function ponerAlias(array $in): array
+    {
+        $c = Contact::find((int) ($in['cliente_id'] ?? 0)) ?? throw new RuntimeException('No existe ese cliente; búscalo primero con buscar_clientes.');
+        $alias = Validator::make(['alias' => $in['alias'] ?? null], ['alias' => 'nullable|string|max:200'])->validate()['alias'];
+        $c->update(['alias' => trim((string) $alias) ?: null]);
+
+        return ['guardado' => true] + $this->ficha($c);
     }
 
     private function prepararFactura(array $in, string $chat): array
@@ -303,6 +316,7 @@ TXT;
         return array_filter([
             'id' => $c->id,
             'nombre' => $c->nombre,
+            'alias' => $c->alias,
             'documento' => (Catalog::IDENTIFICACION[$c->tipo_documento] ?? $c->tipo_documento).' '.$c->numero.($c->dv ? "-{$c->dv}" : ''),
             'persona' => $c->tipo_persona === '1' ? 'jurídica' : 'natural',
             'pais' => Catalog::PAISES[$c->pais] ?? $c->pais,
@@ -339,8 +353,8 @@ TXT;
         return [
             [
                 'name' => 'buscar_clientes',
-                'description' => 'Busca clientes guardados por nombre (no importan tildes ni mayúsculas) o por número de documento. Devuelve hasta 10 coincidencias con su id.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string', 'description' => 'Nombre, parte del nombre o número de documento']], 'required' => ['texto']],
+                'description' => 'Busca clientes guardados por nombre, alias interno (no importan tildes ni mayúsculas) o número de documento. Devuelve hasta 10 coincidencias con su id.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string', 'description' => 'Nombre, alias o parte de ellos, o número de documento']], 'required' => ['texto']],
             ],
             [
                 'name' => 'crear_cliente',
@@ -351,6 +365,7 @@ TXT;
                         'tipo_documento' => ['type' => 'string', 'enum' => array_map('strval', array_keys(Catalog::IDENTIFICACION))],
                         'numero' => ['type' => 'string', 'description' => 'Número de documento; si es NIT, sin dígito de verificación'],
                         'nombre' => ['type' => 'string', 'description' => 'Nombre completo o razón social'],
+                        'alias' => ['type' => 'string', 'description' => 'Opcional: alias interno con que Deryan lo identifica (no sale en la factura)'],
                         'tipo_persona' => ['type' => 'string', 'enum' => ['1', '2'], 'description' => '1 jurídica (empresa), 2 natural'],
                         'regimen' => ['type' => 'string', 'enum' => ['48', '49'], 'description' => '48 responsable de IVA, 49 no responsable (por defecto)'],
                         'pais' => ['type' => 'string', 'enum' => array_map('strval', array_keys(Catalog::PAISES)), 'description' => 'Código ISO de 2 letras'],
@@ -362,6 +377,15 @@ TXT;
                         'email' => ['type' => 'string'],
                     ],
                     'required' => ['tipo_documento', 'numero', 'nombre', 'tipo_persona', 'pais'],
+                ],
+            ],
+            [
+                'name' => 'poner_alias',
+                'description' => 'Guarda el alias interno de un cliente existente (p. ej. el nombre del proyecto o como Deryan le dice). Reemplaza el anterior; varios alias van separados por coma. Vacío lo borra. Nunca sale en la factura.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['cliente_id' => ['type' => 'integer'], 'alias' => ['type' => 'string']],
+                    'required' => ['cliente_id', 'alias'],
                 ],
             ],
             [

@@ -17,6 +17,7 @@ export interface Contacto {
     numero: string;
     dv?: string | null;
     nombre: string;
+    alias?: string | null;
     tipo_persona: string;
     regimen: string;
     responsabilidades: string;

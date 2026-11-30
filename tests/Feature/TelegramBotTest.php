@@ -201,7 +201,7 @@ class TelegramBotTest extends TestCase
         $this->assertSame('default', $p[0]['body']['fallbacks']);
         $this->assertStringContainsString('server-side-fallback-2026-07-01', $p[0]['beta']);
         $this->assertSame('ephemeral', $p[0]['body']['system'][0]['cache_control']['type']);
-        $this->assertSame(['buscar_clientes', 'crear_cliente', 'listar_productos', 'consultar_trm', 'preparar_factura'], array_column($p[0]['body']['tools'], 'name'));
+        $this->assertSame(['buscar_clientes', 'crear_cliente', 'poner_alias', 'listar_productos', 'consultar_trm', 'preparar_factura'], array_column($p[0]['body']['tools'], 'name'));
         $this->assertStringContainsString('"properties":{}', $p[0]['crudo']); // herramientas sin parámetros: objeto, no lista
 
         // El historial vuelve intacto (incluida la firma del razonamiento) con el resultado de la herramienta
@@ -362,6 +362,32 @@ class TelegramBotTest extends TestCase
         $aura = Contact::where('numero', '901234567')->sole();
         $this->assertSame(['68001', Catalog::dv('901234567'), 'Tiendas Aura SAS'], [$aura->municipio, $aura->dv, $aura->nombre]);
         $this->assertStringContainsString('"ya_existia":true', $claude->peticiones[2]['body']['messages'][4]['content'][0]['content']);
+    }
+
+    public function test_alias_interno_se_guarda_por_el_bot_y_encuentra_al_cliente(): void
+    {
+        $henry = $this->henry();
+        $claude = $this->claude([
+            self::msg('tool_use', [self::herramienta('toolu_1', 'poner_alias', ['cliente_id' => $henry->id, 'alias' => '  GestorPro, el chileno '])]),
+            self::msg('tool_use', [self::herramienta('toolu_2', 'buscar_clientes', ['texto' => 'gestorpro'])]),
+            self::msg('tool_use', [self::herramienta('toolu_3', 'crear_cliente', ['tipo_documento' => '50', 'numero' => '30-71234567-8', 'nombre' => 'Hewa Digital SAS', 'alias' => 'hewa', 'tipo_persona' => '1', 'pais' => 'AR', 'ciudad' => 'Buenos Aires'])]),
+            self::msg('tool_use', [self::herramienta('toolu_4', 'buscar_clientes', ['texto' => 'el chilenó'])]), // sin importar tildes
+            self::fin('Listo.'),
+        ]);
+
+        $this->webhook(self::texto(self::CHAT, 'a Henry dile gestorpro y crea a Hewa', 40));
+
+        $this->assertSame('GestorPro, el chileno', $henry->fresh()->alias);
+        $this->assertSame('hewa', Contact::where('numero', '30712345678')->sole()->alias);
+        $resultado = fn (int $i) => json_decode($claude->peticiones[$i]['body']['messages'][array_key_last($claude->peticiones[$i]['body']['messages'])]['content'][0]['content'], true);
+        $this->assertSame([$henry->id], array_column($resultado(2), 'id')); // encontrado por el alias
+        $this->assertSame('GestorPro, el chileno', $resultado(2)[0]['alias']);
+        $this->assertSame([$henry->id], array_column($resultado(4), 'id'));
+
+        // En el panel, un alias en blanco queda vacío
+        $this->actingAs(User::factory()->create());
+        $this->put(route('contactos.update', $henry), [...$henry->fresh()->only(['tipo_documento', 'numero', 'nombre', 'tipo_persona', 'regimen', 'pais', 'ciudad']), 'alias' => '   '])->assertSessionHasNoErrors();
+        $this->assertNull($henry->fresh()->alias);
     }
 
     public function test_panel_web_normaliza_el_numero_antes_de_validar(): void

@@ -30,6 +30,7 @@ class Contact extends Model
             'tipo_documento' => ['required', Rule::in(array_keys(Catalog::IDENTIFICACION))],
             'numero' => ['required', 'string', 'max:20', Rule::unique('contacts')->where('tipo_documento', $datos['tipo_documento'] ?? null)->ignore($ignorar)],
             'nombre' => 'required|string|max:200',
+            'alias' => 'nullable|string|max:200',
             'tipo_persona' => 'required|in:1,2',
             'regimen' => 'required|in:48,49',
             'responsabilidades' => 'nullable|string|max:100',
@@ -42,6 +43,7 @@ class Contact extends Model
         ])->validate();
         $d['dv'] = $d['tipo_documento'] === '31' ? Catalog::dv($d['numero']) : null;
         $d['responsabilidades'] = ($d['responsabilidades'] ?? null) ?: 'R-99-PN';
+        $d['alias'] = trim((string) ($d['alias'] ?? '')) ?: null;
         if ($d['pais'] !== 'CO') {
             $d['municipio'] = null;
         }

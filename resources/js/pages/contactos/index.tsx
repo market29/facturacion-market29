@@ -19,6 +19,7 @@ const vacio = {
     tipo_documento: '13',
     numero: '',
     nombre: '',
+    alias: '',
     tipo_persona: '2',
     regimen: '49',
     responsabilidades: 'R-99-PN',
@@ -52,7 +53,7 @@ export default function Index({ contactos, catalogo }: Props) {
             form.post(route('contactos.store'), o);
         }
     };
-    const lista = contactos.filter((c) => !q || `${c.nombre} ${c.numero} ${c.email ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+    const lista = contactos.filter((c) => !q || `${c.nombre} ${c.alias ?? ''} ${c.numero} ${c.email ?? ''}`.toLowerCase().includes(q.toLowerCase()));
 
     return (
         <AppLayout breadcrumbs={[{ title: 'Contactos', href: '/contactos' }]}>
@@ -83,7 +84,10 @@ export default function Index({ contactos, catalogo }: Props) {
                         {lista.length === 0 && <Vacio>Sin contactos. Crea el primero.</Vacio>}
                         {lista.map((c) => (
                             <tr key={c.id} className="hover:bg-muted/40">
-                                <Td className="font-medium">{c.nombre}</Td>
+                                <Td className="font-medium">
+                                    {c.nombre}
+                                    {c.alias && <span className="text-muted-foreground block text-xs font-normal">{c.alias}</span>}
+                                </Td>
                                 <Td className="font-mono">
                                     {catalogo.identificacion[c.tipo_documento]?.slice(0, 3)} {c.numero}
                                     {c.dv ? `-${c.dv}` : ''}
@@ -142,6 +146,17 @@ export default function Index({ contactos, catalogo }: Props) {
                         </Campo>
                         <Campo label="Nombre o razón social" error={errs.nombre} className="md:col-span-2">
                             <Input value={form.data.nombre} onChange={(e) => form.setData('nombre', e.target.value)} required />
+                        </Campo>
+                        <Campo
+                            label="Alias interno (para encontrarlo rápido en el bot; no sale en la factura)"
+                            error={errs.alias}
+                            className="md:col-span-2"
+                        >
+                            <Input
+                                value={form.data.alias}
+                                onChange={(e) => form.setData('alias', e.target.value)}
+                                placeholder="gestorpro, el de la clínica…"
+                            />
                         </Campo>
                         <Campo label="Tipo de persona" error={errs.tipo_persona}>
                             <select
